@@ -188,6 +188,10 @@ __CAPE_LIBEX   CapeUdc              cape_udc_get_last         (CapeUdc);
 
 //-----------------------------------------------------------------------------
 
+__CAPE_LIBEX   int                  cape_udc_eat_node         (CapeUdc, const CapeString name, CapeUdc dest, const CapeString dest_name);
+
+//-----------------------------------------------------------------------------
+
                                     /* iterates through (node | list) searching for an entry with the name and value */
 __CAPE_LIBEX   CapeUdc              cape_udc_find_n           (CapeUdc, const CapeString name, number_t value);
 

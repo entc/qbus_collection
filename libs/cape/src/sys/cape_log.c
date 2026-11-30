@@ -272,25 +272,64 @@ void cape_log_line (CapeLogLevel lvl, const char* unit, const char* method, cons
     // calculate some values
     number_t width = sizeof(buffer) - 1;
     number_t header_len = header ? cape_str_size(header) : 0;
+    number_t max_header_len = width - 8;
 
-    if (header_len > 0 && header_len + 2 < width)
+    memset(buffer, '-', width);
+    
+    if (header_len > 0)
     {
-        number_t padding = (width - header_len - 2) / 2;
+        if (header_len > max_header_len)
+        {
+            header_len = max_header_len;
 
-        memset(buffer, '-', width);
+            // truncate header and append ellipsis
+            memcpy(buffer + 4, header, header_len - 3);
+            memcpy(buffer + header_len + 1, "...", 3);
+        }
+        else
+        {
+            number_t padding = (width - header_len) / 2;
 
-        buffer[padding] = ' ';
-        memcpy(buffer + padding + 1, header, header_len);
-        buffer[padding + header_len + 1] = ' ';
-    }
-    else
-    {
-        memset(buffer, '-', width);
+            buffer[padding] = ' ';
+            memcpy(buffer + padding + 1, header, header_len);
+            buffer[padding + header_len + 1] = ' ';
+        }
     }
 
     buffer[width] = '\0';
 
-    cape_log_msg(lvl, unit, method, buffer);
+    cape_log_msg (lvl, unit, method, buffer);
+}
+
+//-----------------------------------------------------------------------------
+
+void cape_log_line_fmt (CapeLogLevel lvl, const char* unit, const char* method, const char* format, ...)
+{
+    char buffer [CAPE_STACK__MAX_BUFFER_SIZE];
+    int len;
+
+    va_list ptr;
+
+    if ((lvl > g_log_level) || (lvl > CAPE_LL_TRACE))
+    {
+        return;
+    }
+
+    va_start(ptr, format);
+
+#ifdef _WIN32
+    len = vsnprintf_s (buffer, CAPE_STACK__MAX_BUFFER_SIZE, CAPE_STACK__MAX_BUFFER_SIZE - 1, format, ptr);
+#else
+    len = vsnprintf (buffer, CAPE_STACK__MAX_BUFFER_SIZE, format, ptr);
+#endif
+
+    va_end(ptr);
+
+    // correct len and buffer termination
+    len = cape_log__correct_len (len);
+    buffer[len] = '\0';
+
+    cape_log_line (lvl, unit, method, buffer);
 }
 
 //-----------------------------------------------------------------------------

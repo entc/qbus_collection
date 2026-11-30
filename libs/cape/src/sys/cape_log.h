@@ -30,6 +30,8 @@ __CAPE_LIBEX   void              cape_log_err_code      (CapeLogLevel, const cha
 
 __CAPE_LIBEX   void              cape_log_line          (CapeLogLevel, const char* unit, const char* method, const char* header);
 
+__CAPE_LIBEX   void              cape_log_line_fmt      (CapeLogLevel, const char* unit, const char* method, const char* format, ...);
+
 //-----------------------------------------------------------------------------
 
 __CAPE_LIBEX   void              cape_log_set_level     (CapeLogLevel);

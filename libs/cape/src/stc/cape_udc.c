@@ -2414,6 +2414,30 @@ CapeUdc cape_udc_get_last (CapeUdc self)
 
 //-----------------------------------------------------------------------------
 
+int cape_udc_eat_node (CapeUdc self, const CapeString name, CapeUdc dest, const CapeString dest_name)
+{
+    CapeUdc h = cape_udc_ext (self, name);
+    if (h)
+    {
+        if (dest_name)
+        {
+            cape_udc_add_name (dest, &h, dest_name);
+        }
+        else
+        {
+            cape_udc_add (dest, &h);
+        }
+        
+        return TRUE;
+    }
+    else
+    {
+        return FALSE;
+    }
+}
+
+//-----------------------------------------------------------------------------
+
 CapeUdc cape_udc_find_n__iterate (CapeUdc self, const CapeString name, number_t value)
 {
   CapeUdc ret = NULL;
