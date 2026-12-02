@@ -2,6 +2,16 @@
 #define __CAPE_TYPES__H 1
 
 #include <sys/cape_export.h>
+#include <stdint.h>
+
+#if defined(CAPE_USE_FREERTOS)
+#define CAPE_STACK__MAX_BUFFER_SIZE 512
+#define CAPE_STACK__MAX_SIZE 1024
+#else
+#define CAPE_STACK__MAX_BUFFER_SIZE 1024
+#endif
+
+#define number_t intptr_t
 
 #if defined __APPLE__
 
@@ -10,7 +20,6 @@
 #include <memory.h>
 
 #define u_t unsigned
-#define number_t long
 #define ul32_t uint32_t
 
 #elif defined __OpenBSD__
@@ -26,8 +35,7 @@
 #include <sys/types.h>
 
 #define u_t unsigned
-#define number_t long long
-#define ul32_t u_long  
+#define ul32_t u_long
 
 #else
 
@@ -37,11 +45,12 @@
 #include <memory.h>
 
 #define u_t unsigned
-#define number_t long
-#define ul32_t uint32_t  
+#define ul32_t uint32_t
 
 #endif
 
+#include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 
 //-----------------------------------------------------------------------------

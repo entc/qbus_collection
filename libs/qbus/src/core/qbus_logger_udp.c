@@ -9,6 +9,7 @@
 #include <stc/cape_map.h>
 #include <sys/cape_socket.h>
 
+#include <stdio.h>
 //-----------------------------------------------------------------------------
 
 struct QbusLogCtx_s
@@ -68,7 +69,7 @@ QbusLogCtx __STDCALL qbus_logger_udp__dst_new (CapeAioContext aio, CapeUdc confi
     return NULL;
   }
 
-  handle = cape_sock__udp__clt_new (host, port, err);
+  handle = cape_sock__udp__clt_new (err);
   if (handle == NULL)
   {
     return NULL;

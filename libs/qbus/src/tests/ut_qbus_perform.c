@@ -8,6 +8,8 @@
 
 #define REQUESTS 100000
 
+#include <stdio.h>
+
 static number_t total_runs = REQUESTS;
 CapeMutex mutex = NULL;
 

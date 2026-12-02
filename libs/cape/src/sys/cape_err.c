@@ -3,6 +3,7 @@
 // cape includes
 #include "stc/cape_str.h"
 #include "sys/cape_file.h"
+#include "sys/cape_log.h"
 
 #ifdef __WINDOWS_OS
 #include <windows.h>
@@ -20,8 +21,8 @@
 struct CapeErr_s
 {
     char* text;
-    
     int code;
+    int enable_logging;
 };
 
 //-----------------------------------------------------------------------------
@@ -32,6 +33,20 @@ CapeErr cape_err_new (void)
 
   self->text = NULL;
   self->code = CAPE_ERR_NONE;
+  self->enable_logging = TRUE;
+  
+  return self;    
+}
+
+//-----------------------------------------------------------------------------
+
+CapeErr cape_err_new_ex (int enable_logging)
+{
+  CapeErr self = CAPE_NEW (struct CapeErr_s);
+  
+  self->text = NULL;
+  self->code = CAPE_ERR_NONE;
+  self->enable_logging = enable_logging;
   
   return self;    
 }
@@ -54,12 +69,19 @@ void cape_err_del (CapeErr* p_self)
 
 CapeErr cape_err_cp (CapeErr rhs)
 {
-  CapeErr self = CAPE_NEW (struct CapeErr_s);
-  
-  self->text = cape_str_cp (rhs->text);
-  self->code = rhs->code;
-  
-  return self;    
+  if (rhs)
+  {
+    CapeErr self = CAPE_NEW (struct CapeErr_s);
+    
+    self->text = cape_str_cp (rhs->text);
+    self->code = rhs->code;
+    
+    return self;
+  }
+  else
+  {
+    return NULL;
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -90,11 +112,21 @@ int cape_err_set__i (CapeErr self, int line_number, const char* file, int code, 
 {
   self->code = code;
   
-  // returns only the file
-  const CapeString file_relative = cape_fs_split (file, NULL);
-  
-  // print to STDERR
-  fprintf (stderr, "{%s:%i} | %s\n", file_relative, line_number, error_message);
+  if (file)
+  {
+    // returns only the file
+    const CapeString file_relative = cape_fs_split (file, NULL);
+    
+    if (self->enable_logging)
+    {
+      // print Error
+      cape_log_fmt (CAPE_LL_ERROR, "CAPE", "error", "ERROR [%i]: {%s:%i} | %s", code, file_relative, line_number, error_message);
+    }
+    else
+    {
+      printf ("ERROR [%i]: {%s:%i} | %s\n", code, file_relative, line_number, error_message);
+    }
+  }
   
   cape_str_replace_cp (&(self->text), error_message);
   
@@ -174,6 +206,54 @@ int cape_err_lastOSError_i (CapeErr self, int line_number, const char* file)
   
   return CAPE_ERR_OS;
 }
+//-----------------------------------------------------------------------------
+
+CapeString cape_err_os_errcode (int error_code)
+{
+#if defined(CAPE_USE_FREERTOS)
+
+    return NULL;
+
+#elif defined(__LINUX_OS) || defined(__BSD_OS)
+
+    return cape_str_cp (strerror (error_code));
+
+#elif defined(__WINDOWS_OS)
+
+    char* buffer = CAPE_ALLOC (1024);
+    
+    DWORD res = FormatMessageA (FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error_code, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), buffer, 1024, NULL);
+    
+    if (res)
+    {
+        return buffer;
+    }
+    else
+    {
+        CAPE_FREE (buffer);
+        return NULL;
+    }
+
+#endif
+}
 
 //-----------------------------------------------------------------------------
 
+CapeString cape_err_os_last_text (void)
+{
+#if defined(CAPE_USE_FREERTOS)
+
+    return NULL;
+
+#elif defined(__LINUX_OS) || defined(__BSD_OS)
+
+    return cape_err_os_errcode (errno);
+
+#elif defined(__WINDOWS_OS)
+
+    return cape_err_os_errcode (GetLastError ());
+
+#endif
+}
+
+//-----------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include "sys/cape_net.h"
 #include "stc/cape_str.h"
 
+#include <stdio.h>
 //-----------------------------------------------------------------------------
 
 int main (int argc, char *argv[])

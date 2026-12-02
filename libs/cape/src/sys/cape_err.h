@@ -2,6 +2,7 @@
 #define __CAPE_SYS__ERR__H 1
 
 #include "sys/cape_export.h"
+#include "stc/cape_str.h"
 
 //=============================================================================
 
@@ -48,6 +49,8 @@ struct CapeErr_s; typedef struct CapeErr_s* CapeErr;
 
 __CAPE_LIBEX   CapeErr           cape_err_new           (void);             // allocate memory and initialize the object
 
+__CAPE_LIBEX   CapeErr           cape_err_new_ex        (int enable_logging);             // allocate memory and initialize the object
+
 __CAPE_LIBEX   void              cape_err_del           (CapeErr*);         // release memory
 
 __CAPE_LIBEX   CapeErr           cape_err_cp            (CapeErr);
@@ -66,7 +69,13 @@ __CAPE_LIBEX   int               cape_err_code          (CapeErr);
 
 __CAPE_LIBEX   int               cape_err_lastOSError_i   (CapeErr, int line_number, const char* file);
 
-__CAPE_LIBEX   int               cape_err_formatErrorOS_i (CapeErr, int line_number, const char* file, int errCode);
+__CAPE_LIBEX   int               cape_err_formatErrorOS_i   (CapeErr, int line_number, const char* file, int errCode);
+
+//-----------------------------------------------------------------------------
+
+__CAPE_LIBEX   CapeString        cape_err_os_errcode        (int error_code);
+
+__CAPE_LIBEX   CapeString        cape_err_os_last_text      (void);
 
 //-----------------------------------------------------------------------------
 

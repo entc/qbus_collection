@@ -4,6 +4,7 @@
 #include <sys/cape_log.h>
 #include <fmt/cape_json.h>
 
+#include <stdio.h>
 //-----------------------------------------------------------------------------
 
 int main (int argc, char *argv[])

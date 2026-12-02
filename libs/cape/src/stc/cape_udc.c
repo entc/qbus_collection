@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <math.h>
 #include <errno.h>
+#include <inttypes.h>
 
 #define CAPE_FLOAT_EPSILON 1e-9
 //-----------------------------------------------------------------------------
@@ -2166,6 +2167,30 @@ CapeUdc cape_udc_get_last (CapeUdc self)
 
 //-----------------------------------------------------------------------------
 
+int cape_udc_eat_node (CapeUdc self, const CapeString name, CapeUdc dest, const CapeString dest_name)
+{
+    CapeUdc h = cape_udc_ext (self, name);
+    if (h)
+    {
+        if (dest_name)
+        {
+            cape_udc_add_name (dest, &h, dest_name);
+        }
+        else
+        {
+            cape_udc_add (dest, &h);
+        }
+        
+        return TRUE;
+    }
+    else
+    {
+        return FALSE;
+    }
+}
+
+//-----------------------------------------------------------------------------
+
 CapeUdc cape_udc_find_n__iterate (CapeUdc self, const CapeString name, number_t value)
 {
   CapeUdc ret = NULL;
@@ -2661,50 +2686,50 @@ CapeStream cape_udc_ext_m (CapeUdc self, const CapeString name)
 
 CapeUdc cape_udc_ext_node (CapeUdc self, const CapeString name)
 {
-  switch (self->type)
-  {
-    case CAPE_UDC_NODE:
+    switch (self->type)
     {
-      CapeUdc h = cape_udc_get (self, name);
-
-      if (h)
-      {
-        if (h->type == CAPE_UDC_NODE)
+        case CAPE_UDC_NODE:
         {
-          return cape_udc_ext (self, name);
+            CapeUdc h = cape_udc_get (self, name);
+
+            if (h)
+            {
+                if (h->type == CAPE_UDC_NODE)
+                {
+                    return cape_udc_ext (self, name);
+                }
+            }
+
+            break;
         }
-      }
     }
-    default:
-    {
-      return NULL;
-    }
-  }
+
+    return NULL;
 }
 
 //-----------------------------------------------------------------------------
 
 CapeUdc cape_udc_ext_list (CapeUdc self, const CapeString name)
 {
-  switch (self->type)
-  {
-    case CAPE_UDC_NODE:
+    switch (self->type)
     {
-      CapeUdc h = cape_udc_get (self, name);
-
-      if (h)
-      {
-        if (h->type == CAPE_UDC_LIST)
+        case CAPE_UDC_NODE:
         {
-          return cape_udc_ext (self, name);
+            CapeUdc h = cape_udc_get (self, name);
+
+            if (h)
+            {
+                if (h->type == CAPE_UDC_LIST)
+                {
+                    return cape_udc_ext (self, name);
+                }
+            }
+            
+            break;
         }
-      }
     }
-    default:
-    {
-      return NULL;
-    }
-  }
+    
+    return NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -2980,9 +3005,9 @@ void cape_udc_print (const CapeUdc self)
     }
     case CAPE_UDC_NUMBER:
     {
-      printf ("UDC [number] : %ld\n", (number_t)(self->data));
+        printf ("UDC [number] : %" PRIdPTR "\n", (intptr_t)self->data);
 
-      break;
+        break;
     }
     case CAPE_UDC_DATETIME:
     {
