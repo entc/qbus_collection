@@ -602,7 +602,7 @@ int cape_str_find (const CapeString haystack, const CapeString needle, number_t*
   if (p_pos)
   {
     // use the string.h function to find the first occourence
-    char* res = strstr (haystack, needle);
+    const char* res = strstr (haystack, needle);
     if (res)
     {
       // calculate the position
@@ -651,7 +651,7 @@ int cape_str_next (const CapeString self, char c, number_t* p_pos)
 {
   if (p_pos)
   {
-    char* r = strchr (self, c);
+    const char* r = strchr (self, c);
     if (r)
     {
       *p_pos = r - self;
