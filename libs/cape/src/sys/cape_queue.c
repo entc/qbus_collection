@@ -559,6 +559,9 @@ static int __STDCALL cape_queue__worker__thread (void* obj_ptr, void* user_ptr, 
         // this might block forever
         item->on_event (item->ptr, item->pos, cape_queue__size (self));
 
+        // unsets the last user pointer
+        self->last_ptr = NULL;
+
         // unset the active state
         cape_thread_item_set (pool_item, FALSE);
     }
