@@ -6,23 +6,23 @@
 
 //-----------------------------------------------------------------------------
 
-struct AdblSyncList_s
+struct AdblSync_s
 {
     CapeString table;
     CapeString id_column;
     
     void* user_ptr;
-    fct_adbl_sync_list_values on_prepare_values;
-    fct_adbl_sync_list_update on_update;
-    fct_adbl_sync_list_insert on_insert;
-    fct_adbl_sync_list_delete on_delete;
+    fct_adbl_sync_values on_prepare_values;
+    fct_adbl_sync_update on_update;
+    fct_adbl_sync_insert on_insert;
+    fct_adbl_sync_delete on_delete;
 };
 
 //-----------------------------------------------------------------------------
 
-AdblSyncList adbl_sync_list_new (const CapeString table, const CapeString id_column, void* user_ptr, fct_adbl_sync_list_values on_values, fct_adbl_sync_list_update on_update, fct_adbl_sync_list_insert on_insert, fct_adbl_sync_list_delete on_delete)
+AdblSync adbl_sync_new (const CapeString table, const CapeString id_column, void* user_ptr, fct_adbl_sync_values on_values, fct_adbl_sync_update on_update, fct_adbl_sync_insert on_insert, fct_adbl_sync_delete on_delete)
 {
-    AdblSyncList self = CAPE_NEW (struct AdblSyncList_s);
+    AdblSync self = CAPE_NEW (struct AdblSync_s);
     
     self->table = cape_str_cp (table);
     self->id_column = cape_str_cp (id_column ? id_column : "id");
@@ -39,22 +39,22 @@ AdblSyncList adbl_sync_list_new (const CapeString table, const CapeString id_col
 
 //-----------------------------------------------------------------------------
 
-void adbl_sync_list_del (AdblSyncList* p_self)
+void adbl_sync_del (AdblSync* p_self)
 {
     if ((p_self != NULL) && (*p_self != NULL))
     {
-        AdblSyncList self = *p_self;
+        AdblSync self = *p_self;
       
         cape_str_del (&(self->id_column));
         cape_str_del (&(self->table));
       
-        CAPE_DEL(p_self, struct AdblSyncList_s);
+        CAPE_DEL(p_self, struct AdblSync_s);
     }
 }
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__update (AdblSyncList self, AdblTrx trx, CapeUdc item_current, CapeUdc item_save, CapeUdc params_list, CapeErr err)
+static int adbl_sync_list__update (AdblSync self, AdblTrx trx, CapeUdc item_current, CapeUdc item_save, CapeUdc params_list, CapeErr err)
 {
     int res;
     
@@ -96,7 +96,7 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__insert (AdblSyncList self, AdblTrx trx, CapeUdc item_save, CapeUdc params_list, CapeErr err)
+static int adbl_sync_list__insert (AdblSync self, AdblTrx trx, CapeUdc item_save, CapeUdc params_list, CapeErr err)
 {
     int res;
 
@@ -141,7 +141,7 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__delete (AdblSyncList self, AdblTrx trx, CapeUdc item_current, CapeErr err)
+static int adbl_sync_list__delete (AdblSync self, AdblTrx trx, CapeUdc item_current, CapeErr err)
 {
     int res;
     
@@ -167,7 +167,7 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__sync (AdblSyncList self, AdblTrx trx, CapeUdc list_current, CapeUdc list_save, CapeUdc params_list, CapeErr err)
+static int adbl_sync_list__sync (AdblSync self, AdblTrx trx, CapeUdc list_current, CapeUdc list_save, CapeUdc params_list, CapeErr err)
 {
     int res;
     
@@ -264,7 +264,7 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-int adbl_sync_list_run (AdblSyncList self, AdblTrx trx, CapeUdc list, CapeUdc params_list, CapeErr err)
+int adbl_sync_run_list (AdblSync self, AdblTrx trx, CapeUdc list, CapeUdc params_list, CapeErr err)
 {
     int res;
     
