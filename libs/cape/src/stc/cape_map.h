@@ -81,9 +81,16 @@ __CAPE_LIBEX   void              cape_map_node_delete       (CapeMapNode* p_node
 
 //-----------------------------------------------------------------------------
 
-typedef void (__STDCALL *fct_cape_map__on_clone) (void* key_original, void* val_original, void** key_clone, void** val_clone);
+typedef void (__STDCALL *fct_cape_map__on_clone)   (void* key_original, void* val_original, void** key_clone, void** val_clone);
 
 __CAPE_LIBEX   CapeMap           cape_map_clone             (CapeMap, fct_cape_map__on_clone on_clone);
+
+//-----------------------------------------------------------------------------
+
+typedef int (__STDCALL *fct_cape_map__on_match)    (void* user_ptr, void* key, void* val_original, void* val_current);
+typedef int (__STDCALL *fct_cape_map__on_miss)     (void* user_ptr, void* key, void* val);
+
+__CAPE_LIBEX   int               cape_map_compare           (CapeMap, CapeMap, void* user_ptr, fct_cape_map__on_match on_match, fct_cape_map__on_miss on_source_only, fct_cape_map__on_miss on_current_only);
 
 //-----------------------------------------------------------------------------
 
