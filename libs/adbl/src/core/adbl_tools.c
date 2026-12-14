@@ -35,7 +35,7 @@ AdblSync adbl_sync_new (const CapeString table, const CapeString id_column, cons
     AdblSync self = CAPE_NEW (struct AdblSync_s);
     
     self->table = cape_str_cp (table);
-    self->column_id = cape_str_cp (unique_column ? unique_column : "id");
+    self->column_id = cape_str_cp (id_column ? id_column : "id");
     self->column_unique = cape_str_cp (unique_column);
     
     self->use_node = FALSE;
@@ -314,34 +314,36 @@ static CapeMap adbl_sync__create_map__n (AdblSync self, CapeUdc list)
 {
     CapeMap ret = cape_map_new (cape_map__compare__n, NULL, NULL);
 
-    {
-        CapeUdcCursor* cursor = cape_udc_cursor_new (list, CAPE_DIRECTION_FORW);
+    // local objects
+    CapeUdcCursor* cursor = cape_udc_cursor_new (list, CAPE_DIRECTION_FORW);
 
-        while (cape_udc_cursor_next (cursor))
+    while (cape_udc_cursor_next (cursor))
+    {
+        CapeMapNode n;
+        number_t unique_value = cape_udc_get_n (cursor->item, self->column_id, 0);
+        
+        if (0 == unique_value)
         {
-            CapeMapNode n;
-            number_t unique_value = cape_udc_get_n (cursor->item, self->column_id, 0);
-            
-            if (0 == unique_value)
-            {
-                // wrong value
-                continue;
-            }
-            
-            n = cape_map_find (ret, (void*)unique_value);
-                
-            if (n)
-            {
-                // value is not unique
-                continue;
-            }
-            
-            cape_map_insert (ret, (void*)unique_value, cursor->item);
+            cape_log_msg (CAPE_LL_WARN, "ADBL", "sync", "column id is 0");
+
+            // wrong value
+            continue;
         }
         
-        cape_udc_cursor_del (&cursor);
+        n = cape_map_find (ret, (void*)unique_value);
+            
+        if (n)
+        {
+            cape_log_fmt (CAPE_LL_WARN, "ADBL", "sync", "column id is NOT unique = (%lu)", unique_value);
+
+            // value is not unique
+            continue;
+        }
+        
+        cape_map_insert (ret, (void*)unique_value, cursor->item);
     }
     
+    cape_udc_cursor_del (&cursor);
     return ret;
 }
 
@@ -365,6 +367,8 @@ static void adbl_sync__create_current_map (AdblSync self)
                 
                 if (NULL == unique_value)
                 {
+                    cape_log_msg (CAPE_LL_WARN, "ADBL", "sync", "{current} column unique has NO value (ignore item)");
+
                     // wrong value
                     continue;
                 }
@@ -373,6 +377,8 @@ static void adbl_sync__create_current_map (AdblSync self)
                     
                 if (n)
                 {
+                    cape_log_msg (CAPE_LL_WARN, "ADBL", "sync", "{current} column unique is NOT unique (ignore item)");
+
                     // value is not unique
                     continue;
                 }
@@ -439,7 +445,7 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync__create_source_map (AdblSync self, CapeUdc source, CapeErr err)
+static void adbl_sync__create_source_map (AdblSync self, CapeUdc source)
 {
     cape_map_del (&(self->map_source));
     
@@ -457,6 +463,8 @@ static int adbl_sync__create_source_map (AdblSync self, CapeUdc source, CapeErr 
 
                 if (NULL == key)
                 {
+                    cape_log_msg (CAPE_LL_WARN, "ADBL", "sync", "{source} column unique has NO value (ignore item)");
+
                     // wrong value
                     continue;
                 }
@@ -465,6 +473,8 @@ static int adbl_sync__create_source_map (AdblSync self, CapeUdc source, CapeErr 
                     
                 if (n)
                 {
+                    cape_log_msg (CAPE_LL_WARN, "ADBL", "sync", "{source} column unique is NOT unique (ignore item)");
+
                     // value is not unique
                     continue;
                 }
@@ -499,7 +509,7 @@ static int __STDCALL adbl_sync__compare__on_insert (void* user_ptr, void* key, v
 
 static int __STDCALL adbl_sync__compare__on_match (void* user_ptr, void* key, void* val_original, void* val_current, CapeErr err)
 {
-    return adbl_sync__update ((AdblSync)user_ptr, (CapeUdc)val_original, (CapeUdc)val_current, err);
+    return adbl_sync__update ((AdblSync)user_ptr, (CapeUdc)val_current, (CapeUdc)val_original, err);
 }
 
 //-----------------------------------------------------------------------------
@@ -507,12 +517,9 @@ static int __STDCALL adbl_sync__compare__on_match (void* user_ptr, void* key, vo
 static int adbl_sync__process (AdblSync self, CapeUdc source, CapeErr err)
 {
     int res;
-    
-    res = adbl_sync__create_source_map (self, source, err);
-    if (res)
-    {
-        return res;
-    }
+
+    // create a map to store all unique ids
+    adbl_sync__create_source_map (self, source);
 
     res = adbl_sync__fetch (self, err);
     if (res)
