@@ -9,23 +9,40 @@
 struct AdblSync_s
 {
     CapeString table;
-    CapeString id_column;
+    CapeString column_id;
+    CapeString column_unique;
+
+    int use_node;
+    
+    CapeMap map_source;
+    CapeUdc res_current;
+    CapeMap map_current;
     
     void* user_ptr;
     fct_adbl_sync_values on_prepare_values;
     fct_adbl_sync_update on_update;
     fct_adbl_sync_insert on_insert;
     fct_adbl_sync_delete on_delete;
+    
+    CapeUdc params_list;                   // reference
+    AdblTrx trx;                           // reference
 };
 
 //-----------------------------------------------------------------------------
 
-AdblSync adbl_sync_new (const CapeString table, const CapeString id_column, void* user_ptr, fct_adbl_sync_values on_values, fct_adbl_sync_update on_update, fct_adbl_sync_insert on_insert, fct_adbl_sync_delete on_delete)
+AdblSync adbl_sync_new (const CapeString table, const CapeString id_column, const CapeString unique_column, void* user_ptr, fct_adbl_sync_values on_values, fct_adbl_sync_update on_update, fct_adbl_sync_insert on_insert, fct_adbl_sync_delete on_delete)
 {
     AdblSync self = CAPE_NEW (struct AdblSync_s);
     
     self->table = cape_str_cp (table);
-    self->id_column = cape_str_cp (id_column ? id_column : "id");
+    self->column_id = cape_str_cp (unique_column ? unique_column : "id");
+    self->column_unique = cape_str_cp (unique_column);
+    
+    self->use_node = FALSE;
+    
+    self->map_source = NULL;
+    self->res_current = NULL;
+    self->map_current = NULL;
     
     self->user_ptr = user_ptr;
     self->on_prepare_values = on_values;
@@ -34,6 +51,9 @@ AdblSync adbl_sync_new (const CapeString table, const CapeString id_column, void
     self->on_insert = on_insert;
     self->on_delete = on_delete;
 
+    self->params_list = NULL;
+    self->trx = NULL;
+    
     return self;
 }
 
@@ -45,7 +65,12 @@ void adbl_sync_del (AdblSync* p_self)
     {
         AdblSync self = *p_self;
       
-        cape_str_del (&(self->id_column));
+        cape_map_del (&(self->map_current));
+        cape_udc_del (&(self->res_current));
+        cape_map_del (&(self->map_source));
+
+        cape_str_del (&(self->column_id));
+        cape_str_del (&(self->column_unique));
         cape_str_del (&(self->table));
       
         CAPE_DEL(p_self, struct AdblSync_s);
@@ -54,12 +79,12 @@ void adbl_sync_del (AdblSync* p_self)
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__update (AdblSync self, AdblTrx trx, CapeUdc item_current, CapeUdc item_save, CapeUdc params_list, CapeErr err)
+static int adbl_sync__update (AdblSync self, CapeUdc item_current, CapeUdc item_save, CapeErr err)
 {
     int res;
     
     CapeUdc params = cape_udc_cp (item_current);
-    CapeUdc values = cape_udc_cp (params_list);
+    CapeUdc values = cape_udc_cp (self->params_list);
 
     if (self->on_prepare_values)
     {
@@ -70,7 +95,7 @@ static int adbl_sync_list__update (AdblSync self, AdblTrx trx, CapeUdc item_curr
         }
     }
     
-    res = adbl_trx_update (trx, self->table, &params, &values, err);
+    res = adbl_trx_update (self->trx, self->table, &params, &values, err);
     if (res)
     {
         goto cleanup_exit;
@@ -78,7 +103,7 @@ static int adbl_sync_list__update (AdblSync self, AdblTrx trx, CapeUdc item_curr
     
     if (self->on_update)
     {
-        res = self->on_update (self->user_ptr, trx, cape_udc_get_n (item_current, self->id_column, 0), item_save, err);
+        res = self->on_update (self->user_ptr, self->trx, cape_udc_get_n (item_current, self->column_id, 0), item_save, err);
         if (res)
         {
             goto cleanup_exit;
@@ -96,14 +121,19 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__insert (AdblSync self, AdblTrx trx, CapeUdc item_save, CapeUdc params_list, CapeErr err)
+static int adbl_sync__insert (AdblSync self, CapeUdc item_save, CapeErr err)
 {
     int res;
 
     number_t id;
     
     // local objects
-    CapeUdc values = cape_udc_cp (params_list);
+    CapeUdc values = cape_udc_cp (self->params_list);
+    
+    if (self->column_unique && self->use_node)
+    {
+        cape_udc_add_s_cp (values, self->column_unique, cape_udc_name (item_save));
+    }
 
     if (self->on_prepare_values)
     {
@@ -115,7 +145,7 @@ static int adbl_sync_list__insert (AdblSync self, AdblTrx trx, CapeUdc item_save
     }
 
     // execute query
-    id = adbl_trx_insert (trx, self->table, &values, err);
+    id = adbl_trx_insert (self->trx, self->table, &values, err);
     if (id == 0)
     {
         res = cape_err_code (err);
@@ -124,7 +154,7 @@ static int adbl_sync_list__insert (AdblSync self, AdblTrx trx, CapeUdc item_save
     
     if (self->on_insert)
     {
-        res = self->on_insert (self->user_ptr, trx, id, item_save, err);
+        res = self->on_insert (self->user_ptr, self->trx, id, item_save, err);
         if (res)
         {
             goto cleanup_exit;
@@ -141,33 +171,40 @@ cleanup_exit:
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__delete (AdblSync self, AdblTrx trx, CapeUdc item_current, CapeErr err)
+static int adbl_sync__delete (AdblSync self, CapeUdc item_current, CapeErr err)
 {
     int res;
-    
-    // local objects
-    CapeUdc params = cape_udc_cp (item_current);
 
+    number_t column_id = cape_udc_get_n (item_current, self->column_id, 0);
+    
+    // run the callback before delete
     if (self->on_delete)
     {
-        res = self->on_delete (self->user_ptr, trx, cape_udc_get_n (item_current, self->id_column, 0), err);
+        res = self->on_delete (self->user_ptr, self->trx, column_id, err);
         if (res)
         {
             goto cleanup_exit;
         }
     }
 
-    res = adbl_trx_delete (trx, self->table, &params, err);
+    // delete row
+    {
+        CapeUdc params = cape_udc_new (CAPE_UDC_NODE, NULL);
+
+        cape_udc_add_n (params, self->column_id, column_id);
+
+        res = adbl_trx_delete (self->trx, self->table, &params, err);
+    }
     
 cleanup_exit:
     
-    cape_udc_del (&params);
     return res;
 }
 
 //-----------------------------------------------------------------------------
 
-static int adbl_sync_list__sync (AdblSync self, AdblTrx trx, CapeUdc list_current, CapeUdc list_save, CapeUdc params_list, CapeErr err)
+/*
+static int adbl_sync__sync (AdblSync self, AdblTrx trx, CapeUdc list_current, CapeUdc list_save, CapeUdc params_list, CapeErr err)
 {
     int res;
     
@@ -261,24 +298,108 @@ cleanup_exit:
     
     return res;
 }
+*/
+//-----------------------------------------------------------------------------
+
+static void __STDCALL adbl_sync__current_map__on_del (void* key, void* val)
+{
+    {
+        CapeString h = key; cape_str_del (&h);
+    }
+}
 
 //-----------------------------------------------------------------------------
 
-int adbl_sync_run_list (AdblSync self, AdblTrx trx, CapeUdc list, CapeUdc params_list, CapeErr err)
+static CapeMap adbl_sync__create_map__n (AdblSync self, CapeUdc list)
 {
-    int res;
-    
-    // local objects
-    CapeUdc query_results = NULL;
-    
-    if (CAPE_UDC_LIST != cape_udc_type (list))
-    {
-        res = cape_err_set (err, CAPE_ERR_WRONG_VALUE, "ERR.INVALID_LIST");
-        goto cleanup_exit;
-    }
+    CapeMap ret = cape_map_new (cape_map__compare__n, NULL, NULL);
 
     {
-        CapeString h = cape_json_to_s (params_list);
+        CapeUdcCursor* cursor = cape_udc_cursor_new (list, CAPE_DIRECTION_FORW);
+
+        while (cape_udc_cursor_next (cursor))
+        {
+            CapeMapNode n;
+            number_t unique_value = cape_udc_get_n (cursor->item, self->column_id, 0);
+            
+            if (0 == unique_value)
+            {
+                // wrong value
+                continue;
+            }
+            
+            n = cape_map_find (ret, (void*)unique_value);
+                
+            if (n)
+            {
+                // value is not unique
+                continue;
+            }
+            
+            cape_map_insert (ret, (void*)unique_value, cursor->item);
+        }
+        
+        cape_udc_cursor_del (&cursor);
+    }
+    
+    return ret;
+}
+
+//-----------------------------------------------------------------------------
+
+static void adbl_sync__create_current_map (AdblSync self)
+{
+    cape_map_del (&(self->map_current));
+    
+    if (self->column_unique)
+    {
+        self->map_current = cape_map_new (cape_map__compare__s, adbl_sync__current_map__on_del, NULL);
+
+        {
+            CapeUdcCursor* cursor = cape_udc_cursor_new (self->res_current, CAPE_DIRECTION_FORW);
+
+            while (cape_udc_cursor_next (cursor))
+            {
+                CapeMapNode n;
+                const CapeString unique_value = cape_udc_get_s (cursor->item, self->column_unique, NULL);
+                
+                if (NULL == unique_value)
+                {
+                    // wrong value
+                    continue;
+                }
+                
+                n = cape_map_find (self->map_current, (void*)unique_value);
+                    
+                if (n)
+                {
+                    // value is not unique
+                    continue;
+                }
+                
+                cape_map_insert (self->map_current, (void*)cape_str_cp (unique_value), cursor->item);
+            }
+            
+            cape_udc_cursor_del (&cursor);
+        }
+    }
+    else
+    {
+        self->map_current = adbl_sync__create_map__n (self, self->res_current);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static int adbl_sync__fetch (AdblSync self, CapeErr err)
+{
+    int res;
+
+    // local objects
+    CapeUdc query_results = NULL;
+
+    {
+        CapeString h = cape_json_to_s (self->params_list);
         
         cape_log_fmt (CAPE_LL_TRACE, "ADBL", "sync list", "fetch current items by: %s", h);
         
@@ -287,32 +408,29 @@ int adbl_sync_run_list (AdblSync self, AdblTrx trx, CapeUdc list, CapeUdc params
     
     // fetch current entries
     {
-        CapeUdc params = cape_udc_cp (params_list);
+        CapeUdc params = cape_udc_cp (self->params_list);
         CapeUdc values = cape_udc_new (CAPE_UDC_NODE, NULL);
         
-        // return values
-        cape_udc_add_n      (values, self->id_column            , 0);
+        cape_udc_add_n      (values, self->column_id            , 0);
 
+        if (self->column_unique)
+        {
+            // return values
+            cape_udc_add_s_cp   (values, self->column_unique            , NULL);
+        }
+        
         // execute the query
-        query_results = adbl_trx_query (trx, self->table, &params, &values, err);
+        query_results = adbl_trx_query (self->trx, self->table, &params, &values, err);
         if (query_results == NULL)
         {
             res = cape_err_code (err);
             goto cleanup_exit;
         }
     }
-    
-    cape_log_fmt (CAPE_LL_TRACE, "ADBL", "sync list", "current items found: %lu -> save items: %lu", cape_udc_size (query_results), cape_udc_size (list));
-
-    // run update
-    res = adbl_sync_list__sync (self, trx, query_results, list, params_list, err);
-    if (res)
-    {
-        goto cleanup_exit;
-    }
-    
+        
+    cape_udc_replace_mv (&(self->res_current), &query_results);
     res = CAPE_ERR_NONE;
-    
+
 cleanup_exit:
     
     cape_udc_del (&query_results);
@@ -320,3 +438,139 @@ cleanup_exit:
 }
 
 //-----------------------------------------------------------------------------
+
+static int adbl_sync__create_source_map (AdblSync self, CapeUdc source, CapeErr err)
+{
+    cape_map_del (&(self->map_source));
+    
+    if (self->use_node)
+    {
+        self->map_source = cape_map_new (cape_map__compare__s, adbl_sync__current_map__on_del, NULL);
+        
+        {
+            CapeUdcCursor* cursor = cape_udc_cursor_new (source, CAPE_DIRECTION_FORW);
+            
+            while (cape_udc_cursor_next (cursor))
+            {
+                CapeMapNode n;
+                const CapeString key = cape_udc_name (cursor->item);
+
+                if (NULL == key)
+                {
+                    // wrong value
+                    continue;
+                }
+                
+                n = cape_map_find (self->map_source, (void*)key);
+                    
+                if (n)
+                {
+                    // value is not unique
+                    continue;
+                }
+                
+                cape_map_insert (self->map_source, (void*)cape_str_cp (key), cursor->item);
+            }
+
+            cape_udc_cursor_del (&cursor);
+        }
+    }
+    else
+    {
+        self->map_source = adbl_sync__create_map__n (self, source);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static int __STDCALL adbl_sync__compare__on_delete (void* user_ptr, void* key, void* val, CapeErr err)
+{
+    return adbl_sync__delete ((AdblSync)user_ptr, (CapeUdc)val, err);
+}
+
+//-----------------------------------------------------------------------------
+
+static int __STDCALL adbl_sync__compare__on_insert (void* user_ptr, void* key, void* val, CapeErr err)
+{
+    return adbl_sync__insert ((AdblSync)user_ptr, (CapeUdc)val, err);
+}
+
+//-----------------------------------------------------------------------------
+
+static int __STDCALL adbl_sync__compare__on_match (void* user_ptr, void* key, void* val_original, void* val_current, CapeErr err)
+{
+    return adbl_sync__update ((AdblSync)user_ptr, (CapeUdc)val_original, (CapeUdc)val_current, err);
+}
+
+//-----------------------------------------------------------------------------
+
+static int adbl_sync__process (AdblSync self, CapeUdc source, CapeErr err)
+{
+    int res;
+    
+    res = adbl_sync__create_source_map (self, source, err);
+    if (res)
+    {
+        return res;
+    }
+
+    res = adbl_sync__fetch (self, err);
+    if (res)
+    {
+        return res;
+    }
+    
+    // create a map to store all unique ids
+    adbl_sync__create_current_map (self);
+
+    cape_log_fmt (CAPE_LL_TRACE, "ADBL", "sync list", "current items found: db = (%lu), map = (%lu), save items = (%lu)", cape_udc_size (self->res_current), cape_map_size (self->map_current), cape_udc_size (source));
+    
+    res = cape_map_compare (self->map_source, self->map_current, self, adbl_sync__compare__on_match, adbl_sync__compare__on_insert, adbl_sync__compare__on_delete, err);
+    if (res)
+    {
+        return res;
+    }
+
+    return CAPE_ERR_NONE;
+}
+
+//-----------------------------------------------------------------------------
+
+int adbl_sync_run (AdblSync self, AdblTrx trx, CapeUdc source, CapeUdc params_list, CapeErr err)
+{
+    int res;
+        
+    switch (cape_udc_type (source))
+    {
+        case CAPE_UDC_LIST:
+        {
+            self->trx = trx;
+            self->params_list = params_list;
+            
+            self->use_node = FALSE;
+            
+            res = adbl_sync__process (self, source, err);
+            break;
+        }
+        case CAPE_UDC_NODE:
+        {
+            self->trx = trx;
+            self->params_list = params_list;
+
+            self->use_node = TRUE;
+
+            res = adbl_sync__process (self, source, err);
+            break;
+        }
+        default:
+        {
+            res = cape_err_set (err, CAPE_ERR_WRONG_VALUE, "ERR.INVALID_SOURCE");
+            break;
+        }
+    }
+    
+    return res;
+}
+
+//-----------------------------------------------------------------------------
+

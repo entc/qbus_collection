@@ -24,13 +24,13 @@ struct AdblSync_s; typedef struct AdblSync_s* AdblSync;
 
 //-----------------------------------------------------------------------------
 
-__CAPE_LIBEX   AdblSync           adbl_sync_new          (const CapeString table, const CapeString unique_column, void* user_ptr, fct_adbl_sync_values on_values, fct_adbl_sync_update on_update, fct_adbl_sync_insert on_insert, fct_adbl_sync_delete on_delete);
+__CAPE_LIBEX   AdblSync           adbl_sync_new          (const CapeString table, const CapeString id_column, const CapeString unique_column, void* user_ptr, fct_adbl_sync_values on_values, fct_adbl_sync_update on_update, fct_adbl_sync_insert on_insert, fct_adbl_sync_delete on_delete);
 
 __CAPE_LIBEX   void               adbl_sync_del          (AdblSync*);
 
 //-----------------------------------------------------------------------------
 
-__CAPE_LIBEX   int                adbl_sync_run_list     (AdblSync, AdblTrx, CapeUdc list, CapeUdc params, CapeErr err);
+__CAPE_LIBEX   int                adbl_sync_run          (AdblSync, AdblTrx, CapeUdc source, CapeUdc params, CapeErr err);
 
 //-----------------------------------------------------------------------------
 

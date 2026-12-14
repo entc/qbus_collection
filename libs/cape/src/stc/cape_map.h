@@ -3,6 +3,7 @@
 
 #include "sys/cape_export.h"
 #include "sys/cape_types.h"
+#include "sys/cape_err.h"
 
 //=============================================================================
 
@@ -87,10 +88,10 @@ __CAPE_LIBEX   CapeMap           cape_map_clone             (CapeMap, fct_cape_m
 
 //-----------------------------------------------------------------------------
 
-typedef int (__STDCALL *fct_cape_map__on_match)    (void* user_ptr, void* key, void* val_original, void* val_current);
-typedef int (__STDCALL *fct_cape_map__on_miss)     (void* user_ptr, void* key, void* val);
+typedef int (__STDCALL *fct_cape_map__on_match)    (void* user_ptr, void* key, void* val_original, void* val_current, CapeErr);
+typedef int (__STDCALL *fct_cape_map__on_miss)     (void* user_ptr, void* key, void* val, CapeErr);
 
-__CAPE_LIBEX   int               cape_map_compare           (CapeMap, CapeMap, void* user_ptr, fct_cape_map__on_match on_match, fct_cape_map__on_miss on_source_only, fct_cape_map__on_miss on_current_only);
+__CAPE_LIBEX   int               cape_map_compare           (CapeMap, CapeMap, void* user_ptr, fct_cape_map__on_match on_match, fct_cape_map__on_miss on_source_only, fct_cape_map__on_miss on_current_only, CapeErr);
 
 //-----------------------------------------------------------------------------
 

@@ -821,9 +821,9 @@ CapeMap cape_map_clone (CapeMap self, fct_cape_map__on_clone on_clone)
 
 //-----------------------------------------------------------------------------
 
-int cape_map_compare (CapeMap self, CapeMap map_current, void* user_ptr, fct_cape_map__on_match on_match, fct_cape_map__on_miss on_source_only, fct_cape_map__on_miss on_current_only)
+int cape_map_compare (CapeMap self, CapeMap map_current, void* user_ptr, fct_cape_map__on_match on_match, fct_cape_map__on_miss on_source_only, fct_cape_map__on_miss on_current_only, CapeErr err)
 {
-    int res = TRUE;
+    int res = CAPE_ERR_NONE;
 
     {
         CapeMapCursor* cursor = cape_map_cursor_new (self, CAPE_DIRECTION_FORW);
@@ -842,25 +842,31 @@ int cape_map_compare (CapeMap self, CapeMap map_current, void* user_ptr, fct_cap
                 {
                     if (on_match)
                     {
-                        res = on_match (user_ptr, key, value_source, cape_map_node_value (n));
+                        res = on_match (user_ptr, key, value_source, cape_map_node_value (n), err);
                     }
                 }
                 else
                 {
                     if (on_source_only)
                     {
-                        res = on_source_only (user_ptr, key, value_source);
+                        res = on_source_only (user_ptr, key, value_source, err);
                     }
                 }
-            }
 
-            if (res) break;
+                if (res)
+                {
+                    break;
+                }
+            }
         }
 
         cape_map_cursor_del (&cursor);
     }
 
-    if (res) return res;
+    if (res)
+    {
+        return res;
+    }
 
     {
         CapeMapCursor* cursor = cape_map_cursor_new (map_current, CAPE_DIRECTION_FORW);
@@ -875,9 +881,11 @@ int cape_map_compare (CapeMap self, CapeMap map_current, void* user_ptr, fct_cap
             {
                 if (on_current_only)
                 {
-                    res = on_current_only (user_ptr, key, cape_map_node_value (node_current));
-
-                    if (res) break;
+                    res = on_current_only (user_ptr, key, cape_map_node_value (node_current), err);
+                    if (res)
+                    {
+                        break;
+                    }
                 }
             }
         }
