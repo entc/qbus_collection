@@ -37,8 +37,8 @@ __CAPE_LIBEX     void               qpace_item_event       (QPaceItem, uint64_t 
 
 __CAPE_LIBEX     int                qpace_item_is_next     (QPaceItem, uint64_t* p_selected_time);
 
+__CAPE_LIBEX     void*              qpace_item_user_ptr    (QPaceItem);
+
 //-----------------------------------------------------------------------------
 
 #endif
-
-
