@@ -28,14 +28,17 @@ __CAPE_LIBEX     void               qpace_item_del         (QPaceItem*);
 
 typedef int    (__STDCALL *fct_qpace__on_event) (void* user_ptr, QPaceItem, QPACE_EVENT type);
 
-__CAPE_LIBEX     void               qpace_item_cb         (QPaceItem, void* user_ptr, fct_qpace__on_event fct);
+__CAPE_LIBEX     void               qpace_item_cb          (QPaceItem, void* user_ptr, fct_qpace__on_event fct);
 
-/* destructor: stops background thread, cleans and frees all memory */
 __CAPE_LIBEX     void               qpace_item_set         (QPaceItem, number_t window_ms);
 
-__CAPE_LIBEX     void               qpace_item_event       (QPaceItem, uint64_t current_time);
+__CAPE_LIBEX     void               qpace_item_event       (QPaceItem);
 
-__CAPE_LIBEX     int                qpace_item_is_next     (QPaceItem, uint64_t* p_selected_time);
+__CAPE_LIBEX     number_t           qpace_item_schedule    (QPaceItem, number_t scale);
+
+__CAPE_LIBEX     int                qpace_item_select      (QPaceItem, number_t* p_max_weight);
+
+__CAPE_LIBEX     void               qpace_item_selected    (QPaceItem, number_t total_weight);
 
 //-----------------------------------------------------------------------------
 

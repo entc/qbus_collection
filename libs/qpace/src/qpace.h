@@ -12,7 +12,7 @@
 struct QPace_s; typedef struct QPace_s* QPace;
 
                                     /* constructor: create a new instance of the qpace class */
-__CAPE_LIBEX     QPace              qpace_new              ();
+__CAPE_LIBEX     QPace              qpace_new              (number_t min_interval_ms);
 
                                     /* destructor: stops background thread, cleans and frees all memory */
 __CAPE_LIBEX     void               qpace_del              (QPace*);
@@ -20,7 +20,7 @@ __CAPE_LIBEX     void               qpace_del              (QPace*);
 //-----------------------------------------------------------------------------
 
                                     /* runs the scheduler as background thread */
-__CAPE_LIBEX     void               qpace_start_d          (QPace);
+__CAPE_LIBEX     int                qpace_start_d          (QPace, CapeErr);
 
                                     /* stops the background thread */
 __CAPE_LIBEX     void               qpace_stop             (QPace);

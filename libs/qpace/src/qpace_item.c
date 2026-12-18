@@ -8,9 +8,9 @@
 struct QPaceItem_s
 {
     number_t window_ms;
-    
-    number_t last_sent_ms;
-    number_t deadline_ms;
+
+    number_t weight;
+    number_t current_weight;
     
     void* user_ptr;
     fct_qpace__on_event fct;
@@ -23,9 +23,10 @@ QPaceItem qpace_item_new ()
     QPaceItem self = CAPE_NEW (struct QPaceItem_s);
         
     self->window_ms = 0;
-    self->last_sent_ms = 0;
-    self->deadline_ms = 0;
     
+    self->weight = 0;
+    self->current_weight = 0;
+
     self->user_ptr = NULL;
     self->fct = NULL;
     
@@ -59,23 +60,8 @@ void qpace_item_cb (QPaceItem self, void* user_ptr, fct_qpace__on_event fct)
 
 //-----------------------------------------------------------------------------
 
-void qpace_item_set (QPaceItem self, number_t window_ms)
+void qpace_item_event (QPaceItem self)
 {
-    uint64_t current_time = cape_time_msec ();
-
-    self->window_ms = window_ms;
-    
-    self->last_sent_ms = current_time;
-    self->deadline_ms = current_time + window_ms;
-}
-
-//-----------------------------------------------------------------------------
-
-void qpace_item_event (QPaceItem self, uint64_t current_time)
-{
-    self->last_sent_ms = current_time;
-    self->deadline_ms = current_time + self->window_ms;
-
     if (self->fct)
     {
         self->fct (self->user_ptr, self, QPACE_EVENT_SEND);
@@ -84,18 +70,58 @@ void qpace_item_event (QPaceItem self, uint64_t current_time)
 
 //-----------------------------------------------------------------------------
 
-int qpace_item_is_next (QPaceItem self, uint64_t* p_selected_time)
+number_t qpace_item_schedule (QPaceItem self, number_t scale)
 {
-    if (self->deadline_ms < *p_selected_time)
+    self->current_weight = 0;
+    
+    if (self->window_ms <= 0)
     {
-        *p_selected_time = self->deadline_ms;
-        
-        return TRUE;
+        self->weight = 0;
+        return self->weight;
     }
-    else
+    
+    self->weight = scale / (uint64_t) self->window_ms;
+    
+    if (self->weight == 0)
+    {
+        self->weight = 1;
+    }
+    
+    return self->weight;
+}
+
+//-----------------------------------------------------------------------------
+
+int qpace_item_select (QPaceItem self, number_t* p_max_weight)
+{
+    if (self->weight == 0)
     {
         return FALSE;
     }
+
+    self->current_weight += (int64_t) self->weight;
+
+    if (self->current_weight > *p_max_weight)
+    {
+        *p_max_weight = self->current_weight;
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_item_selected (QPaceItem self, number_t total_weight)
+{
+    self->current_weight -= (int64_t) total_weight;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_item_set (QPaceItem self, number_t window_ms)
+{
+    self->window_ms = window_ms;
 }
 
 //-----------------------------------------------------------------------------
