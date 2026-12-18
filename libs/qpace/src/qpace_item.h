@@ -40,8 +40,8 @@ __CAPE_LIBEX     int                qpace_item_select      (QPaceItem, number_t*
 
 __CAPE_LIBEX     void               qpace_item_selected    (QPaceItem, number_t total_weight);
 
+__CAPE_LIBEX     void*              qpace_item_user_ptr    (QPaceItem);
+
 //-----------------------------------------------------------------------------
 
 #endif
-
-

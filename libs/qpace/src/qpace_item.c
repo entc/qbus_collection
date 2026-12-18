@@ -52,6 +52,13 @@ void qpace_item_del (QPaceItem* p_self)
 
 //-----------------------------------------------------------------------------
 
+void* qpace_item_user_ptr (QPaceItem self)
+{
+    return self->user_ptr;
+}
+
+//-----------------------------------------------------------------------------
+
 void qpace_item_cb (QPaceItem self, void* user_ptr, fct_qpace__on_event fct)
 {
     self->user_ptr = user_ptr;

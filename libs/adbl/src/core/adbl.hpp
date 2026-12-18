@@ -2,12 +2,23 @@
 #define __ADBL_HPP__H 1
 
 #include "adbl.h"
+#include "adbl_tools.h"
 #include "hpp/cape_sys.hpp"
 #include "hpp/cape_stc.hpp"
 
 #include <stdexcept>
+#include <functional>
+#include <utility>
 
 namespace adbl {
+
+    enum class SyncType
+    {
+        Values,
+        Update,
+        Insert,
+        Delete
+    };
 
   class Session
   {
@@ -174,14 +185,31 @@ namespace adbl {
 
   //-----------------------------------------------------------------------------------------------------
 
+  // Callback-Funktionen vorab deklarieren
+  static int __STDCALL sync_values (void*, CapeUdc, CapeUdc, CapeErr);
+  static int __STDCALL sync_update (void*, AdblTrx, number_t, CapeUdc, CapeErr);
+  static int __STDCALL sync_insert (void*, AdblTrx, number_t, CapeUdc, CapeErr);
+  static int __STDCALL sync_delete (void*, AdblTrx, number_t, CapeErr);
+
+  //-----------------------------------------------------------------------------------------------------
+
   class TransactionScope
   {
+      using SyncCallback = std::function<void(SyncType type, TransactionScope& trx, number_t id, cape::Udc& values, cape::Udc& item)>;
+
+  public:
+
+      struct SyncContext
+      {
+          SyncCallback callback;
+      };
 
   public:
 
     TransactionScope (AdblSession session)
     : m_session (session)
     , m_trx (NULL)
+    , m_owned (true)
     {
     }
 
@@ -190,6 +218,16 @@ namespace adbl {
     TransactionScope (Session& session)
     : m_session (session.m_session)
     , m_trx (NULL)
+    , m_owned (true)
+    {
+    }
+
+    //-----------------------------------------------------------------------------
+
+    TransactionScope (AdblTrx trx)
+    : m_session (NULL)
+    , m_trx (trx)
+    , m_owned (false)
     {
     }
 
@@ -197,7 +235,7 @@ namespace adbl {
 
     virtual ~TransactionScope ()
     {
-      if (m_trx)
+      if (m_trx && m_owned)
       {
         cape::ErrHolder errh;
 
@@ -433,13 +471,183 @@ namespace adbl {
 
     //-----------------------------------------------------------------------------
 
+    void sync (const char* table, const char* column_id, const char* column_unique, cape::Udc& source, SyncCallback callback)
+    {
+        int res;
+        cape::ErrHolder errh;
+
+        SyncContext ctx;
+        ctx.callback = callback;
+
+        AdblSync sync = adbl_sync_new (table, column_id, column_unique, &ctx, adbl::sync_values, adbl::sync_update, adbl::sync_insert, adbl::sync_delete);
+
+        res = adbl_sync_run (sync, m_trx, source.obj(), NULL, errh.err);
+
+        adbl_sync_del (&sync);
+
+        if (res)
+        {
+            throw std::runtime_error (errh.text());
+        }
+    }
+
+    //-----------------------------------------------------------------------------
+
+    void sync (const char* table, const char* column_id, const char* column_unique, cape::Udc& source, cape::Udc& params, SyncCallback callback)
+    {
+        int res;
+        cape::ErrHolder errh;
+
+        SyncContext ctx;
+        ctx.callback = callback;
+
+        AdblSync sync = adbl_sync_new (table, column_id, column_unique, &ctx, adbl::sync_values, adbl::sync_update, adbl::sync_insert, adbl::sync_delete);
+
+        res = adbl_sync_run (sync, m_trx, source.obj(), params.obj(), errh.err);
+
+        adbl_sync_del (&sync);
+
+        if (res)
+        {
+            throw std::runtime_error (errh.text());
+        }
+    }
+
+    //-----------------------------------------------------------------------------
+
   protected:
 
     AdblSession m_session;    // reference
 
     AdblTrx m_trx;
 
+    bool m_owned;
+
   };
+
+  //-----------------------------------------------------------------------------------------------------
+
+  static int __STDCALL sync_values (void* user_ptr, CapeUdc values, CapeUdc item, CapeErr err)
+  {
+      TransactionScope::SyncContext* ctx = static_cast<TransactionScope::SyncContext*>(user_ptr);
+
+      try
+      {
+          cape::Udc values_wrapper (values);
+          cape::Udc item_wrapper (item);
+
+          TransactionScope ts ((AdblTrx)NULL);
+
+          ctx->callback (SyncType::Values, ts, 0, values_wrapper, item_wrapper);
+
+          return CAPE_ERR_NONE;
+      }
+      catch (cape::Exception& e)
+      {
+          return cape_err_set (err, e.code(), e.what());
+      }
+      catch (std::exception& e)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, e.what());
+      }
+      catch (...)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, "unknown");
+      }
+  }
+
+  //-----------------------------------------------------------------------------------------------------
+
+  static int __STDCALL sync_update (void* user_ptr, AdblTrx trx, number_t id, CapeUdc item, CapeErr err)
+  {
+      TransactionScope::SyncContext* ctx = static_cast<TransactionScope::SyncContext*>(user_ptr);
+
+      try
+      {
+          cape::Udc values_wrapper;
+          cape::Udc item_wrapper (item);
+
+          TransactionScope ts ((AdblTrx)trx);
+
+          ctx->callback (SyncType::Update, ts, id, values_wrapper, item_wrapper);
+
+          return CAPE_ERR_NONE;
+      }
+      catch (cape::Exception& e)
+      {
+          return cape_err_set (err, e.code(), e.what());
+      }
+      catch (std::exception& e)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, e.what());
+      }
+      catch (...)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, "unknown");
+      }
+  }
+
+  //-----------------------------------------------------------------------------------------------------
+
+  static int __STDCALL sync_insert (void* user_ptr, AdblTrx trx, number_t id, CapeUdc item, CapeErr err)
+  {
+      TransactionScope::SyncContext* ctx = static_cast<TransactionScope::SyncContext*>(user_ptr);
+
+      try
+      {
+          cape::Udc values_wrapper;
+          cape::Udc item_wrapper (item);
+
+          TransactionScope ts ((AdblTrx)trx);
+
+          ctx->callback (SyncType::Insert, ts, id, values_wrapper, item_wrapper);
+
+          return CAPE_ERR_NONE;
+      }
+      catch (cape::Exception& e)
+      {
+          return cape_err_set (err, e.code(), e.what());
+      }
+      catch (std::exception& e)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, e.what());
+      }
+      catch (...)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, "unknown");
+      }
+  }
+
+  //-----------------------------------------------------------------------------------------------------
+
+  static int __STDCALL sync_delete (void* user_ptr, AdblTrx trx, number_t id, CapeErr err)
+  {
+      TransactionScope::SyncContext* ctx = static_cast<TransactionScope::SyncContext*>(user_ptr);
+
+      try
+      {
+          cape::Udc values_wrapper;
+          cape::Udc item_wrapper;
+
+          TransactionScope ts ((AdblTrx)trx);
+
+          ctx->callback (SyncType::Delete, ts, id, values_wrapper, item_wrapper);
+
+          return CAPE_ERR_NONE;
+      }
+      catch (cape::Exception& e)
+      {
+          return cape_err_set (err, e.code(), e.what());
+      }
+      catch (std::exception& e)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, e.what());
+      }
+      catch (...)
+      {
+          return cape_err_set (err, CAPE_ERR_RUNTIME, "unknown");
+      }
+  }
 
   //-----------------------------------------------------------------------------------------------------
 }

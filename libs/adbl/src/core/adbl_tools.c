@@ -99,7 +99,7 @@ static int adbl_sync__update (AdblSync self, CapeUdc item_current, CapeUdc item_
     int res;
     
     CapeUdc params = cape_udc_cp (item_current);
-    CapeUdc values = cape_udc_cp (self->params_list);
+    CapeUdc values = self->params_list ? cape_udc_cp (self->params_list) : cape_udc_new (CAPE_UDC_LIST, NULL);
 
     if (self->on_prepare_values)
     {
@@ -144,7 +144,7 @@ static int adbl_sync__insert (AdblSync self, CapeUdc item_save, CapeErr err)
     number_t id;
     
     // local objects
-    CapeUdc values = cape_udc_cp (self->params_list);
+    CapeUdc values = self->params_list ? cape_udc_cp (self->params_list) : cape_udc_new (CAPE_UDC_LIST, NULL);
     
     if (self->column_unique && self->use_node)
     {
@@ -430,6 +430,7 @@ static int adbl_sync__fetch (AdblSync self, CapeErr err)
     // local objects
     CapeUdc query_results = NULL;
 
+    if (self->params_list)
     {
         CapeString h = cape_json_to_s (self->params_list);
         
@@ -440,9 +441,8 @@ static int adbl_sync__fetch (AdblSync self, CapeErr err)
     
     // fetch current entries
     {
-        CapeUdc params = cape_udc_cp (self->params_list);
         CapeUdc values = cape_udc_new (CAPE_UDC_NODE, NULL);
-        
+
         cape_udc_add_n      (values, self->column_id            , 0);
 
         if (self->column_unique)
@@ -450,16 +450,31 @@ static int adbl_sync__fetch (AdblSync self, CapeErr err)
             // return values
             cape_udc_add_s_cp   (values, self->column_unique            , NULL);
         }
-        
-        // execute the query
-        query_results = adbl_trx_query (self->trx, self->table, &params, &values, err);
-        if (query_results == NULL)
+
+        if (self->params_list)
         {
-            res = cape_err_code (err);
-            goto cleanup_exit;
+            CapeUdc params = cape_udc_cp (self->params_list);
+
+            // execute the query
+            query_results = adbl_trx_query (self->trx, self->table, &params, &values, err);
+            if (query_results == NULL)
+            {
+                res = cape_err_code (err);
+                goto cleanup_exit;
+            }
+        }
+        else
+        {
+            // execute the query
+            query_results = adbl_trx_query (self->trx, self->table, NULL, &values, err);
+            if (query_results == NULL)
+            {
+                res = cape_err_code (err);
+                goto cleanup_exit;
+            }
         }
     }
-        
+
     cape_udc_replace_mv (&(self->res_current), &query_results);
     res = CAPE_ERR_NONE;
 
