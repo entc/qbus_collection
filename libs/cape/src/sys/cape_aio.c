@@ -2,6 +2,7 @@
 
 // cape includes
 #include <sys/cape_log.h>
+#include <sys/cape_thread.h>
 #include <stc/cape_map.h>
 
 //-----------------------------------------------------------------------------
@@ -837,7 +838,7 @@ int cape_aio__kevent_trigger (CapeAio self, int fd, int filter, void* udata, Cap
 int cape_aio__kevent_add_userevt_handler (CapeAio self, CapeErr err)
 {
     // create a new object for the handler
-    self->stop_item = cape_aio_item_new (EVENT_IDENT_STOP, CAPE_FDTYPE__USER_MANAGED);
+    self->stop_item = cape_aio_item_new ((void*)EVENT_IDENT_STOP, CAPE_FDTYPE__USER_MANAGED);
     
     // add for user defined filter
     if (cape_aio__kevent_set (self, EVENT_IDENT_STOP, EVFILT_USER, EV_ADD | EV_CLEAR, 0, self->stop_item, err))
@@ -860,8 +861,10 @@ int cape_aio__kevent_add_userevt_handler (CapeAio self, CapeErr err)
 
 int cape_aio__kevent_add_signal_handler (CapeAio self, int signal, CapeErr err)
 {
+    number_t signal_fd = signal;
+    
     // create a new object for the handler
-    CapeAioItem aio_item = cape_aio_item_new (signal, CAPE_FDTYPE__USER_MANAGED);
+    CapeAioItem aio_item = cape_aio_item_new ((void*)signal_fd, CAPE_FDTYPE__USER_MANAGED);
 
     // add handler for term signal
     if (cape_aio__kevent_set (self, signal, EVFILT_SIGNAL, EV_ADD, 0, aio_item, err))
@@ -1341,18 +1344,20 @@ CapeAioItem cape_aio_add__timer (CapeAio self, number_t interval_in_ms, CapeErr 
 
 #elif defined __BSD_OS
 
-    static uintptr_t g_timer_id = 1;
+    static number_t g_timer_id = 1;
     
-    g_timer_id++;
+    number_t timer_id = cape_thread_atomic_inc (&g_timer_id) + 1;
     
     // create a new object for the handler
-    item = cape_aio_item_new ((void*)g_timer_id, CAPE_FDTYPE__TIMER);
+    item = cape_aio_item_new ((void*)timer_id, CAPE_FDTYPE__TIMER);
 
     // add
     if (cape_aio__kevent_set (self, (int)(number_t)item->handle, EVFILT_TIMER, EV_ADD | EV_ENABLE, interval_in_ms, item, err))
     {
+        cape_aio_item_del (&item);
+
         // return the error
-        return cape_err_code (err);
+        return NULL;
     }
     
     item->mode_applied = CAPE_AIO_MODE__TIMER;
@@ -1634,12 +1639,21 @@ cleanup_and_exit:
 #elif defined __BSD_OS
 
     struct kevent events[MAX_EVENTS];
+    struct timespec timeout;
+    struct timespec* p_timeout = NULL;
+
+    if (timeout_in_ms >= 0)
+    {
+        timeout.tv_sec = timeout_in_ms / 1000;
+        timeout.tv_nsec = (timeout_in_ms % 1000) * 1000000;
+        p_timeout = &timeout;
+    }
 
     {
         int i;
 
         // wait for the next event
-        int number_of_events = kevent (self->kq, NULL, 0, events, MAX_EVENTS, NULL);
+        int number_of_events = kevent (self->kq, NULL, 0, events, MAX_EVENTS, p_timeout);
 
         if (number_of_events == -1)
         {
@@ -1658,7 +1672,7 @@ cleanup_and_exit:
         for (i = 0; i < number_of_events; i++)
         {
             struct kevent* event = &(events[i]);
-                        
+
             cape_aio__event_process (self, event);
         }
     }
