@@ -4,13 +4,26 @@
 
 //-----------------------------------------------------------------------------
 
-void __STDCALL client__on_conn (void* user_ptr)
+void __STDCALL client__on_conn (void* user_ptr, QSockClientStatus status)
 {
-    CapeStream s = cape_stream_new ();
+    switch (status)
+    {
+        case QSOCK_CLIENT_STATUS_CONNECTED:
+        {
+            CapeStream s = cape_stream_new ();
 
-    cape_stream_append_str (s, "hello world!\n\n");
+            cape_stream_append_str (s, "hello world!\n\n");
 
-    qsock_client_send (user_ptr, &s, TRUE);
+            qsock_client_send (user_ptr, &s, TRUE);
+
+            break;
+        }
+        default:
+        {
+            
+            break;
+        }
+    }
 }
 
 //-----------------------------------------------------------------------------

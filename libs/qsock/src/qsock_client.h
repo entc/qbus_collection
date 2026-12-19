@@ -24,10 +24,19 @@ __CAPE_LIBEX     int                qsock_client_run    (QSockClient, CapeErr er
 
 //-----------------------------------------------------------------------------
 
-typedef void     (__STDCALL *fct_qsock_client__on_conn)      (void* user_ptr);
+typedef enum
+{
+    QSOCK_CLIENT_STATUS_CONNECTED       = 1,
+    QSOCK_CLIENT_STATUS_DISCONNECTED    = 2,
+    QSOCK_CLIENT_STATUS_RETRY           = 3,
+    QSOCK_CLIENT_STATUS_RECONNECTED     = 4
+
+} QSockClientStatus;
+
+typedef void     (__STDCALL *fct_qsock_client__on_stat)      (void* user_ptr, QSockClientStatus status);
 typedef void     (__STDCALL *fct_qsock_client__on_recv)      (void* user_ptr, const char* bufdat, number_t buflen);
 
-__CAPE_LIBEX     void               qsock_client_cb     (QSockClient, void* user_ptr, fct_qsock_client__on_conn on_conn, fct_qsock_client__on_recv on_recv);
+__CAPE_LIBEX     void               qsock_client_cb     (QSockClient, void* user_ptr, fct_qsock_client__on_stat on_conn, fct_qsock_client__on_recv on_recv);
 
 __CAPE_LIBEX     void               qsock_client_send   (QSockClient, CapeStream* p_buffer, int clear_buffer);
 
