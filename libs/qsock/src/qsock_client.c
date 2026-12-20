@@ -105,11 +105,20 @@ void qsock_client_del (QSockClient* p_self)
         self->running = FALSE;
 
         // Detach reconnect timer and socket item here.
+        if (self->aio_item_socket)
+        {
+            cape_aio_rm__item (self->aio, &(self->aio_item_socket));
+        }
+
+        if (self->aio_item_rtimer)
+        {
+            cape_aio_rm__item (self->aio, &(self->aio_item_rtimer));
+        }
 
         cape_mutex_unlock(self->mutex);
 
         // Cancel/remove detached timer and close/remove socket item.
-        
+
         if (self->aio_owned)
         {
             cape_aio_del (&(self->aio));
