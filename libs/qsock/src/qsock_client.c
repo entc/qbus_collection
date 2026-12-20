@@ -100,9 +100,15 @@ void qsock_client_del (QSockClient* p_self)
     {
         QSockClient self = *p_self;
 
+        cape_log_line (CAPE_LL_TRACE, "QSOCK", "client", "<qsock_client_del>");
+
         cape_mutex_lock(self->mutex);
 
         self->running = FALSE;
+
+        cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "client", "aio_item socket = (%p), rtimer = (%p)", self->aio_item_socket, self->aio_item_rtimer);
+
+        cape_mutex_unlock(self->mutex);
 
         // Detach reconnect timer and socket item here.
         if (self->aio_item_socket)
@@ -114,8 +120,6 @@ void qsock_client_del (QSockClient* p_self)
         {
             cape_aio_rm__item (self->aio, &(self->aio_item_rtimer));
         }
-
-        cape_mutex_unlock(self->mutex);
 
         // Cancel/remove detached timer and close/remove socket item.
 
@@ -132,6 +136,8 @@ void qsock_client_del (QSockClient* p_self)
         cape_mutex_del (&(self->mutex));
 
         CAPE_DEL (p_self, struct QSockClient_s);
+
+        cape_log_line (CAPE_LL_TRACE, "QSOCK", "client", NULL);
     }
 }
 
@@ -142,7 +148,6 @@ int qsock_client__create_socket (QSockClient self, CapeErr err)
     int res;
     
     void* handle;
-    CapeAioItem item;
     
     handle = cape_sock__tcp__clt_new (self->host, self->port, err);
     if (NULL == handle)
@@ -164,9 +169,9 @@ int qsock_client__create_socket (QSockClient self, CapeErr err)
 
     // attach the socket handle to the AIO controller
     // start with send mode first
-    item = cape_aio_add (self->aio, handle, CAPE_AIO_MODE__SEND, err);
+    self->aio_item_socket = cape_aio_add (self->aio, handle, CAPE_AIO_MODE__SEND, err);
     
-    if (NULL == item)
+    if (NULL == self->aio_item_socket)
     {
         res = cape_err_code (err);
         goto cleanup_and_exit;
@@ -178,7 +183,7 @@ int qsock_client__create_socket (QSockClient self, CapeErr err)
     }
     
     // set the callbacks
-    cape_aio_item_set (item, self, qsock_client__on_recv, qsock_client__on_send, qsock_client__on_shutdown);
+    cape_aio_item_set (self->aio_item_socket, self, qsock_client__on_recv, qsock_client__on_send, qsock_client__on_shutdown);
     
 cleanup_and_exit:
     
