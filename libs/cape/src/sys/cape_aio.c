@@ -1407,7 +1407,7 @@ void cape_aio_rm__item (CapeAio self, CapeAioItem* p_hitem)
     {
         CapeErr err = cape_err_new ();
 
-        //cape_log_fmt (CAPE_LL_TRACE, "CAPE", "aio rm", "remove aio item {%p} -> %i", hitem, (long)cape_aio_item_get(hitem));
+        cape_log_fmt (CAPE_LL_TRACE, "CAPE", "aio rm", "remove aio item {%p} -> %i", hitem, (long)cape_aio_item_get(hitem));
 
         // remove all event handling
         if (cape_aio_set__mode (self, hitem, 0, err))

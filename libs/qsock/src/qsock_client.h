@@ -22,6 +22,8 @@ __CAPE_LIBEX     int                qsock_client_init   (QSockClient, CapeErr er
 
 __CAPE_LIBEX     int                qsock_client_run    (QSockClient, CapeErr err);
 
+__CAPE_LIBEX     void               qsock_client_stop   (QSockClient);
+
 //-----------------------------------------------------------------------------
 
 typedef enum

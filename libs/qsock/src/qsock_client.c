@@ -10,13 +10,18 @@
 
 #define QSOCK_BUFFER_RECV_SIZE    1024
 
+#define QSOCK_CLIENT_STATE__RUNNING       0x0001
+#define QSOCK_CLIENT_STATE__CONNECTED     0x0002
+#define QSOCK_CLIENT_STATE__RECONNECTING  0x0004
+#define QSOCK_CLIENT_STATE__STOPPING      0x0008
+
 //-----------------------------------------------------------------------------
 
-int __STDCALL qsock_client__on_recv (void* user_ptr, CapeAioItem item);
-int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item);
-void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item);
+static int __STDCALL qsock_client__on_recv (void* user_ptr, CapeAioItem item);
+static int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item);
+static void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item);
 
-void qsock_client__start_reconnect_timer (QSockClient);
+static void qsock_client__start_reconnect_timer (QSockClient);
 
 //-----------------------------------------------------------------------------
 
@@ -24,15 +29,14 @@ struct QSockClient_s
 {
     CapeString host;
     int port;
+    
+    number_t state;
 
     CapeAio aio;
     int aio_owned;
 
     CapeAioItem aio_item_socket;
     CapeAioItem aio_item_rtimer;
-
-    int has_connected;
-    int running;
         
     CapeStream buf_recv;
     
@@ -62,6 +66,8 @@ QSockClient qsock_client_new (const CapeString host, int port, CapeAio aio)
     self->host = cape_str_cp (host);
     self->port = port;
 
+    self->state = 0;
+    
     if (aio)
     {
         self->aio = aio;
@@ -76,9 +82,6 @@ QSockClient qsock_client_new (const CapeString host, int port, CapeAio aio)
     self->aio_item_socket = NULL;
     self->aio_item_rtimer = NULL;
     
-    self->has_connected = FALSE;
-    self->running = FALSE;
-
     self->buf_recv = cape_stream_new ();
     cape_stream_cap (self->buf_recv, QSOCK_BUFFER_RECV_SIZE);
     
@@ -102,48 +105,32 @@ void qsock_client_del (QSockClient* p_self)
 
         cape_log_line (CAPE_LL_TRACE, "QSOCK", "client", "<qsock_client_del>");
 
-        cape_mutex_lock(self->mutex);
-
-        self->running = FALSE;
-
-        cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "client", "aio_item socket = (%p), rtimer = (%p)", self->aio_item_socket, self->aio_item_rtimer);
-
-        cape_mutex_unlock(self->mutex);
-
-        // Detach reconnect timer and socket item here.
-        if (self->aio_item_socket)
+        if (NULL == self)
         {
-            cape_aio_rm__item (self->aio, &(self->aio_item_socket));
+            return;
         }
 
-        if (self->aio_item_rtimer)
-        {
-            cape_aio_rm__item (self->aio, &(self->aio_item_rtimer));
-        }
-
-        // Cancel/remove detached timer and close/remove socket item.
+        qsock_client_stop (self);
 
         if (self->aio_owned)
         {
-            cape_aio_del (&(self->aio));
+            cape_aio_del (&self->aio);
         }
 
-        cape_str_del (&(self->host));
-
-        cape_stream_del (&(self->buf_recv));
-
-        cape_list_del (&(self->cached_buffers));
-        cape_mutex_del (&(self->mutex));
-
-        CAPE_DEL (p_self, struct QSockClient_s);
+        cape_list_del (&self->cached_buffers);
+        cape_stream_del (&self->buf_recv);
+        cape_mutex_del (&self->mutex);
+        cape_str_del (&self->host);
 
         cape_log_line (CAPE_LL_TRACE, "QSOCK", "client", NULL);
+
+        CAPE_DEL (p_self, struct QSockClient_s);
     }
 }
 
 //-----------------------------------------------------------------------------
 
-int qsock_client__create_socket (QSockClient self, CapeErr err)
+static int qsock_client__create_socket (QSockClient self, CapeErr err)
 {
     int res;
     
@@ -197,7 +184,7 @@ cleanup_and_exit:
 
 //-----------------------------------------------------------------------------
 
-int __STDCALL qsock_client__on_timer_event (void* user_ptr, CapeAioItem item)
+static int __STDCALL qsock_client__on_timer_event (void* user_ptr, CapeAioItem item)
 {
     QSockClient self = user_ptr;
 
@@ -218,7 +205,7 @@ int __STDCALL qsock_client__on_timer_event (void* user_ptr, CapeAioItem item)
 
 //-----------------------------------------------------------------------------
 
-void __STDCALL qsock_client__on_timer_done (void* user_ptr, CapeAioItem item)
+static void __STDCALL qsock_client__on_timer_done (void* user_ptr, CapeAioItem item)
 {
     QSockClient self = user_ptr;
 
@@ -236,43 +223,51 @@ void __STDCALL qsock_client__on_timer_done (void* user_ptr, CapeAioItem item)
 
 //-----------------------------------------------------------------------------
 
-void qsock_client__start_reconnect_timer (QSockClient self)
+static void qsock_client__start_reconnect_timer (QSockClient self)
 {
     // local objects
     CapeErr err = cape_err_new ();
 
-    cape_mutex_lock(self->mutex);
+    cape_mutex_lock (self->mutex);
 
-    if (!self->running || self->aio_item_rtimer)
+    if (self->aio_item_rtimer)
     {
-        cape_mutex_unlock(self->mutex);
-        return;
+        
+        goto cleanup_and_exit;
+    }
+    
+    if (!(self->state & QSOCK_CLIENT_STATE__RUNNING))
+    {
+        goto cleanup_and_exit;
     }
 
-    // Create and register reconnect timer here.
+    if (self->state & QSOCK_CLIENT_STATE__STOPPING)
+    {
+        goto cleanup_and_exit;
+    }
+
+    self->state |= QSOCK_CLIENT_STATE__RECONNECTING;
 
     cape_log_msg (CAPE_LL_DEBUG, "QSOCK", "client", "start reconnect timer");
 
-    // the instance of the timer is managed within cape_aio
     self->aio_item_rtimer = cape_aio_add__timer (self->aio, 10000, err);
+
     if (NULL == self->aio_item_rtimer)
     {
-
-    }
-    else
-    {
-        // set callback
-        cape_aio_item_set (self->aio_item_rtimer, self, qsock_client__on_timer_event, NULL, qsock_client__on_timer_done);
+        goto cleanup_and_exit;
     }
 
-    cape_mutex_unlock(self->mutex);
+    cape_aio_item_set (self->aio_item_rtimer, self, qsock_client__on_timer_event, NULL, qsock_client__on_timer_done);
 
+cleanup_and_exit:
+    
+    cape_mutex_unlock (self->mutex);
     cape_err_del (&err);
 }
 
 //-----------------------------------------------------------------------------
 
-int __STDCALL qsock_client__on_recv (void* user_ptr, CapeAioItem item)
+static int __STDCALL qsock_client__on_recv (void* user_ptr, CapeAioItem item)
 {
     QSockClient self = user_ptr;
 
@@ -331,8 +326,10 @@ int __STDCALL qsock_client__on_recv (void* user_ptr, CapeAioItem item)
 
 //-----------------------------------------------------------------------------
 
-int qsock_client__finish_connect (QSockClient self, CapeAioItem item, CapeErr err)
+static int qsock_client__finish_connect (QSockClient self, CapeAioItem item, CapeErr err)
 {
+    QSockClientStatus status;
+
     if (cape_sock__status (cape_aio_item_get (item), err))
     {
         // -> not connected
@@ -352,24 +349,27 @@ int qsock_client__finish_connect (QSockClient self, CapeAioItem item, CapeErr er
         return FALSE;
     }
 
+    cape_mutex_lock (self->mutex);
+    
     {
-        QSockClientStatus status;
-
-        cape_mutex_lock (self->mutex);
-
-        status = self->has_connected ? QSOCK_CLIENT_STATUS_RECONNECTED : QSOCK_CLIENT_STATUS_CONNECTED;
-
-        self->has_connected = TRUE;
-
-        // set the connected state
-        self->aio_item_socket = item;
-
-        cape_mutex_unlock (self->mutex);
-
-        if (self->on_stat)
+        if (self->state & QSOCK_CLIENT_STATE__STOPPING)
         {
-            self->on_stat (self->user_ptr, status);
+            cape_mutex_unlock (self->mutex);
+            return FALSE;
         }
+
+        status = (self->state & QSOCK_CLIENT_STATE__RECONNECTING) ? QSOCK_CLIENT_STATUS_RECONNECTED : QSOCK_CLIENT_STATUS_CONNECTED;
+
+        self->state |= QSOCK_CLIENT_STATE__CONNECTED;
+        self->state &= ~QSOCK_CLIENT_STATE__RECONNECTING;
+        self->aio_item_socket = item;
+    }
+
+    cape_mutex_unlock (self->mutex);
+
+    if (self->on_stat)
+    {
+        self->on_stat (self->user_ptr, status);
     }
 
     // run again to send initial buffers (if already added)
@@ -378,7 +378,7 @@ int qsock_client__finish_connect (QSockClient self, CapeAioItem item, CapeErr er
 
 //-----------------------------------------------------------------------------
 
-CapeStream qsock_client__next_buffer (QSockClient self)
+static CapeStream qsock_client__next_buffer (QSockClient self)
 {
     CapeStream ret;
 
@@ -393,12 +393,12 @@ CapeStream qsock_client__next_buffer (QSockClient self)
 
 //-----------------------------------------------------------------------------
 
-int qsock_client__flush_send_queue (QSockClient self, CapeAioItem item, CapeErr err)
+static int qsock_client__flush_send_queue (QSockClient self, CapeErr err)
 {
     CapeStream buffer;
 
     // get the socket handle from the current AIO item
-    void* socket_handle = cape_aio_item_get (item);
+    void* socket_handle = cape_aio_item_get (self->aio_item_socket);
 
     while ((buffer = qsock_client__next_buffer (self)) != NULL)
     {
@@ -416,12 +416,12 @@ int qsock_client__flush_send_queue (QSockClient self, CapeAioItem item, CapeErr 
     }
 
     // turn off sending and enable receving
-    return CAPE_ERR_NONE == cape_aio_set__mode (self->aio, item, CAPE_AIO_MODE__RECV, err);
+    return CAPE_ERR_NONE == cape_aio_set__mode (self->aio, self->aio_item_socket, CAPE_AIO_MODE__RECV, err);
 }
 
 //-----------------------------------------------------------------------------
 
-int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item)
+static int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item)
 {
     QSockClient self = user_ptr;
 
@@ -431,18 +431,15 @@ int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item)
     // local objects
     CapeErr err = cape_err_new ();
 
-    // local version of the item
-    CapeAioItem aio_item;
-
+    cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "client", "on_send called: item=%p, socket_item=%p", item, self->aio_item_socket);
+    
     cape_mutex_lock (self->mutex);
-
-    aio_item = self->aio_item_socket;
 
     cape_mutex_unlock (self->mutex);
 
-    if (aio_item)
+    if (self->state & QSOCK_CLIENT_STATE__CONNECTED)
     {
-        ret = qsock_client__flush_send_queue (self, aio_item, err);
+        ret = qsock_client__flush_send_queue (self, err);
     }
     else
     {
@@ -455,7 +452,7 @@ int __STDCALL qsock_client__on_send (void* user_ptr, CapeAioItem item)
 
 //-----------------------------------------------------------------------------
 
-void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item)
+static void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item)
 {
     QSockClient self = user_ptr;
 
@@ -469,15 +466,22 @@ void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item)
     cape_sock__close (socket_handle);
 
     cape_mutex_lock (self->mutex);
-    
-    // monitor
+
+    reconnect = (self->state & QSOCK_CLIENT_STATE__RUNNING) && !(self->state & QSOCK_CLIENT_STATE__STOPPING);
+    status = (self->state & QSOCK_CLIENT_STATE__CONNECTED) ? QSOCK_CLIENT_STATUS_DISCONNECTED : QSOCK_CLIENT_STATUS_RETRY;
+
+    self->state &= ~QSOCK_CLIENT_STATE__CONNECTED;
+
+    if (self->aio_item_socket == item)
     {
-        reconnect = self->running;
-        status = self->aio_item_socket ? QSOCK_CLIENT_STATUS_DISCONNECTED : QSOCK_CLIENT_STATUS_RETRY;
-
         self->aio_item_socket = NULL;
+    }
 
-        cape_list_clr (self->cached_buffers);
+    cape_list_clr (self->cached_buffers);
+
+    if (reconnect)
+    {
+        self->state |= QSOCK_CLIENT_STATE__RECONNECTING;
     }
 
     cape_mutex_unlock (self->mutex);
@@ -497,11 +501,36 @@ void __STDCALL qsock_client__on_shutdown (void* user_ptr, CapeAioItem item)
 
 //-----------------------------------------------------------------------------
 
+static int qsock_client__state_running_set (QSockClient self, CapeErr err)
+{
+    cape_mutex_lock (self->mutex);
+
+    if (self->state & QSOCK_CLIENT_STATE__RUNNING)
+    {
+        cape_mutex_unlock (self->mutex);
+        return cape_err_set (err, CAPE_ERR_WRONG_STATE, "client is already running");
+    }
+
+    self->state |= QSOCK_CLIENT_STATE__RUNNING;
+    self->state &= ~QSOCK_CLIENT_STATE__RECONNECTING;
+
+    cape_mutex_unlock (self->mutex);
+
+    return CAPE_ERR_NONE;
+}
+
+//-----------------------------------------------------------------------------
+
 int qsock_client_init (QSockClient self, CapeErr err)
 {
     if (TRUE == self->aio_owned)
     {
         return cape_err_set (err, CAPE_ERR_WRONG_STATE, "init can only be used if the AIO IS NOT owned");
+    }
+    
+    if (qsock_client__state_running_set (self, err))
+    {
+        return cape_err_code (err);
     }
 
     return qsock_client__create_socket (self, err);
@@ -516,6 +545,12 @@ int qsock_client_run (QSockClient self, CapeErr err)
     if (FALSE == self->aio_owned)
     {
         return cape_err_set (err, CAPE_ERR_WRONG_STATE, "run can only be used if the AIO IS owned");
+    }
+
+    res = qsock_client__state_running_set (self, err);
+    if (res)
+    {
+        goto cleanup_and_exit;
     }
 
     // initialize main AIO event handler
@@ -536,6 +571,41 @@ int qsock_client_run (QSockClient self, CapeErr err)
 cleanup_and_exit:
     
     return res;
+}
+
+//-----------------------------------------------------------------------------
+
+void qsock_client_stop (QSockClient self)
+{
+    CapeAioItem aio_item_socket;
+    CapeAioItem aio_item_rtimer;
+
+    cape_mutex_lock (self->mutex);
+
+    cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "client", "aio_item socket = (%p), rtimer = (%p)", self->aio_item_socket, self->aio_item_rtimer);
+
+    self->state |= QSOCK_CLIENT_STATE__STOPPING;
+    self->state &= ~(QSOCK_CLIENT_STATE__RUNNING | QSOCK_CLIENT_STATE__CONNECTED | QSOCK_CLIENT_STATE__RECONNECTING);
+
+    aio_item_socket = self->aio_item_socket;
+    aio_item_rtimer = self->aio_item_rtimer;
+
+    self->aio_item_socket = NULL;
+    self->aio_item_rtimer = NULL;
+
+    cape_mutex_unlock (self->mutex);
+
+    if (aio_item_socket)
+    {
+        /* Remove socket item from external AIO. */
+        cape_aio_rm__item (self->aio, &aio_item_socket);
+    }
+
+    if (aio_item_rtimer)
+    {
+        /* Remove timer item from external AIO. */
+        cape_aio_rm__item (self->aio, &aio_item_rtimer);
+    }
 }
 
 //-----------------------------------------------------------------------------

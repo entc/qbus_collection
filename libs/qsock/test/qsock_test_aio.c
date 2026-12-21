@@ -13,10 +13,11 @@
 
 //-----------------------------------------------------------------------------
 
-#define QSOCK_TEST_PORT             39127
-#define QSOCK_TEST_BUFFER_SIZE      1024
-#define QSOCK_TEST_WAIT_COUNT       1000
-#define QSOCK_TEST_WAIT_MS          10
+#define QSOCK_TEST_PORT                39127
+#define QSOCK_TEST_BUFFER_SIZE         1024
+#define QSOCK_TEST_WAIT_COUNT          1000
+#define QSOCK_TEST_WAIT_MS             10
+#define QSOCK_TEST_RECONNECT_WAIT_MS   11000
 
 //-----------------------------------------------------------------------------
 
@@ -179,6 +180,8 @@ static void __STDCALL qsock_test__on_server_done(void* user_ptr, CapeAioItem ite
 {
     void* socket_handle = cape_aio_item_get(item);
 
+    cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "test", "try to close socket handle = (%p)", socket_handle);
+
     if (socket_handle)
     {
         cape_sock__close(socket_handle);
@@ -303,6 +306,18 @@ static void qsock_test__next(void)
 
 //-----------------------------------------------------------------------------
 
+static void qsock_test__wait_no_reconnect(void)
+{
+    number_t start_ms = cape_time_msec();
+
+    while (cape_time_msec() - start_ms < QSOCK_TEST_RECONNECT_WAIT_MS)
+    {
+        qsock_test__next();
+    }
+}
+
+//-----------------------------------------------------------------------------
+
 static void qsock_test__stop_server(void)
 {
     if (test_ctx.server_item)
@@ -315,14 +330,35 @@ static void qsock_test__stop_server(void)
 
 //-----------------------------------------------------------------------------
 
-static void qsock_test__stop_server_connection(void)
+static void qsock_test__close_server_connection(void)
 {
+    cape_log_fmt (CAPE_LL_TRACE, "QSOCK", "test", "close server connection, item = (%p)", test_ctx.client_item);
+
     if (test_ctx.client_item)
     {
         cape_aio_rm__item(test_ctx.aio, &test_ctx.client_item);
     }
 
     test_ctx.client_socket = NULL;
+}
+
+//-----------------------------------------------------------------------------
+
+static void qsock_test__wait_server_connection(void)
+{
+    number_t i;
+
+    for (i = 0; i < QSOCK_TEST_WAIT_COUNT; i++)
+    {
+        if (test_ctx.client_item)
+        {
+            return;
+        }
+
+        qsock_test__next();
+    }
+
+    TEST_ASSERT_NOT_NULL(test_ctx.client_item);
 }
 
 //-----------------------------------------------------------------------------
@@ -384,14 +420,12 @@ static void qsock_test__init(void)
 
 static void qsock_test__cleanup(void)
 {
-    /*
-     * The AIO controller owns the registered socket handles.
-     * Destroy it before releasing the callback context.
-     */
+    if (test_ctx.client)
+    {
+        qsock_client_del(&test_ctx.client);
+    }
+
     cape_aio_del(&test_ctx.aio);
-
-    qsock_client_del(&test_ctx.client);
-
     cape_err_del(&test_ctx.err);
 }
 
@@ -609,7 +643,9 @@ void test_qsock_client_disconnect(void)
 
     TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
 
-    qsock_test__stop_server_connection();
+    qsock_test__wait_server_connection ();
+    
+    qsock_test__close_server_connection();
 
     qsock_test__wait_status(&test_ctx.status_disconnected, 1);
 
@@ -641,7 +677,9 @@ void test_qsock_client_reconnect(void)
 
     TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
 
-    qsock_test__stop_server_connection();
+    qsock_test__wait_server_connection ();
+    
+    qsock_test__close_server_connection();
 
     qsock_test__wait_status(&test_ctx.status_disconnected, 1);
 
@@ -659,6 +697,63 @@ void test_qsock_client_reconnect(void)
 
 //-----------------------------------------------------------------------------
 
+void test_qsock_client_stop_reconnecting(void)
+{
+    qsock_test__start_client();
+
+    qsock_test__wait_connected();
+    qsock_test__wait_server_connection();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+
+    qsock_test__close_server_connection();
+
+    qsock_test__wait_status(&test_ctx.status_disconnected, 1);
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_disconnected);
+    TEST_ASSERT_FALSE(test_ctx.connected);
+
+    qsock_client_stop(test_ctx.client);
+
+    qsock_test__wait_no_reconnect();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+    TEST_ASSERT_EQUAL(1, test_ctx.status_disconnected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_retry);
+    TEST_ASSERT_FALSE(test_ctx.connected);
+}
+
+//-----------------------------------------------------------------------------
+
+void test_qsock_client_del_reconnecting(void)
+{
+    qsock_test__start_client();
+
+    qsock_test__wait_connected();
+    qsock_test__wait_server_connection();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+
+    qsock_test__close_server_connection();
+
+    qsock_test__wait_status(&test_ctx.status_disconnected, 1);
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_disconnected);
+    TEST_ASSERT_FALSE(test_ctx.connected);
+
+    qsock_client_del(&test_ctx.client);
+
+    TEST_ASSERT_NULL(test_ctx.client);
+
+    qsock_test__wait_no_reconnect();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+    TEST_ASSERT_EQUAL(1, test_ctx.status_disconnected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_retry);
+}
+
+//-----------------------------------------------------------------------------
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -671,6 +766,8 @@ int main(void)
     RUN_TEST(test_qsock_client_disconnect);
     RUN_TEST(test_qsock_client_retry);
     RUN_TEST(test_qsock_client_reconnect);
+    RUN_TEST(test_qsock_client_stop_reconnecting);
+    RUN_TEST(test_qsock_client_del_reconnecting);
     
     return UNITY_END();
 }
