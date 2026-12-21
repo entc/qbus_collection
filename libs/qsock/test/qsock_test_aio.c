@@ -725,6 +725,72 @@ void test_qsock_client_stop_reconnecting(void)
 
 //-----------------------------------------------------------------------------
 
+void test_qsock_client_stop_connected(void)
+{
+    qsock_test__start_client();
+
+    qsock_test__wait_connected();
+    qsock_test__wait_server_connection();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+
+    qsock_client_stop(test_ctx.client);
+
+    qsock_test__wait_no_reconnect();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_disconnected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_retry);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_reconnected);
+}
+
+//-----------------------------------------------------------------------------
+
+void test_qsock_client_del_connected(void)
+{
+    qsock_test__start_client();
+
+    qsock_test__wait_connected();
+    qsock_test__wait_server_connection();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+
+    qsock_client_del(&test_ctx.client);
+
+    TEST_ASSERT_NULL(test_ctx.client);
+
+    qsock_test__wait_no_reconnect();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_disconnected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_retry);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_reconnected);
+}
+
+//-----------------------------------------------------------------------------
+
+void test_qsock_client_stop_multiple(void)
+{
+    qsock_test__start_client();
+
+    qsock_test__wait_connected();
+    qsock_test__wait_server_connection();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+
+    qsock_client_stop(test_ctx.client);
+    qsock_client_stop(test_ctx.client);
+
+    qsock_test__wait_no_reconnect();
+
+    TEST_ASSERT_EQUAL(1, test_ctx.status_connected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_disconnected);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_retry);
+    TEST_ASSERT_EQUAL(0, test_ctx.status_reconnected);
+}
+
+//-----------------------------------------------------------------------------
+
 void test_qsock_client_del_reconnecting(void)
 {
     qsock_test__start_client();
@@ -768,6 +834,9 @@ int main(void)
     RUN_TEST(test_qsock_client_reconnect);
     RUN_TEST(test_qsock_client_stop_reconnecting);
     RUN_TEST(test_qsock_client_del_reconnecting);
-    
+    RUN_TEST(test_qsock_client_stop_connected);
+    RUN_TEST(test_qsock_client_del_connected);
+    RUN_TEST(test_qsock_client_stop_multiple);
+
     return UNITY_END();
 }
