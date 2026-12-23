@@ -1,0 +1,36 @@
+#ifndef QPACE_BLOCKS_H
+#define QPACE_BLOCKS_H 1
+
+#include "qpace.h"
+#include "qpace_item.h"
+
+// cape includes
+#include <sys/cape_types.h>
+#include <sys/cape_err.h>
+
+//-----------------------------------------------------------------------------
+
+struct QPaceBlocks_s; typedef struct QPaceBlocks_s* QPaceBlocks;
+
+                                    /* constructor: create a new instance of the qpace_item class */
+__CAPE_LIBEX     QPaceBlocks        qpace_blocks_new       (QPace);
+
+                                    /* cleans and frees all memory */
+__CAPE_LIBEX     void               qpace_blocks_del       (QPaceBlocks*);
+
+//-----------------------------------------------------------------------------
+
+__CAPE_LIBEX     void               qpace_blocks_add       (QPaceBlocks, const CapeString context_key, const CapeString data_key);
+
+__CAPE_LIBEX     void               qpace_blocks_rm        (QPaceBlocks, const CapeString context_key, const CapeString data_key);
+
+//-----------------------------------------------------------------------------
+
+typedef void*    (__STDCALL *fct_qpace_blocks__on_context_event) (void* user_ptr, QPACE_EVENT type, void* data);
+typedef void*    (__STDCALL *fct_qpace_blocks__on_block_event) (void* user_ptr, QPACE_EVENT type, void* data);
+
+__CAPE_LIBEX     void               qpace_blocks_cb        (QPaceBlocks, void* user_ptr, fct_qpace_blocks__on_context_event, fct_qpace_blocks__on_block_event);
+
+//-----------------------------------------------------------------------------
+
+#endif

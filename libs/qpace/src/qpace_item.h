@@ -9,7 +9,7 @@
 
 typedef enum
 {
-    QPACE_EVENT_SEND,
+    QPACE_EVENT_ADD,
     QPACE_EVENT_REMOVE
 }
 QPACE_EVENT;

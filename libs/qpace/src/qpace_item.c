@@ -71,7 +71,7 @@ void qpace_item_event (QPaceItem self)
 {
     if (self->fct)
     {
-        self->fct (self->user_ptr, self, QPACE_EVENT_SEND);
+        self->fct (self->user_ptr, self, QPACE_EVENT_ADD);
     }
 }
 

@@ -5,11 +5,13 @@ INCLUDE_DIRECTORIES("../../cape/src")
 SET(QPACE_SOURCES
   qpace.c
   qpace_item.c
+  qpace_blocks.c
 )
 
 SET(QPACE_HEADERS
   qpace.h
   qpace_item.h
+  qpace_blocks.h
 )
 
 #----------------------------------------------------------------------------------

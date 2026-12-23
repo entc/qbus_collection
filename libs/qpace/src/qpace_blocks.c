@@ -1,0 +1,688 @@
+#include "qpace_blocks.h"
+
+// cape includes
+#include <sys/cape_log.h>
+#include <stc/cape_map.h>
+#include <stc/cape_list.h>
+
+struct QPaceBlocksBlock_s; typedef struct QPaceBlocksBlock_s* QPaceBlocksBlock;
+struct QPaceBlocksElement_s; typedef struct QPaceBlocksElement_s* QPaceBlocksElement;
+
+//-----------------------------------------------------------------------------
+
+struct QPaceBlocksElement_s
+{
+    QPaceBlocksBlock block;
+    
+};
+
+//-----------------------------------------------------------------------------
+
+QPaceBlocksElement qpace_blocks_element_new (QPaceBlocksBlock block)
+{
+    QPaceBlocksElement self = CAPE_NEW (struct QPaceBlocksElement_s);
+        
+    self->block = block;
+    
+    return self;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_element_del (QPaceBlocksElement* p_self)
+{
+    if (*p_self)
+    {
+        QPaceBlocksElement self = *p_self;
+        
+        
+        CAPE_DEL (p_self, struct QPaceBlocksElement_s);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+struct QPaceBlocksBlock_s
+{
+    // is not holding the elements
+    CapeList elements;
+
+    void* user_ptr;
+    fct_qpace_blocks__on_block_event on_block_event;
+    
+    void* block_data;
+};
+
+//-----------------------------------------------------------------------------
+
+QPaceBlocksBlock qpace_blocks_block_new (void* user_ptr, fct_qpace_blocks__on_block_event on_block_event)
+{
+    QPaceBlocksBlock self = CAPE_NEW (struct QPaceBlocksBlock_s);
+        
+    self->elements = cape_list_new (NULL);
+    
+    self->user_ptr = user_ptr;
+    self->on_block_event = on_block_event;
+    
+    if (self->on_block_event)
+    {
+        self->block_data = self->on_block_event (self->user_ptr, QPACE_EVENT_ADD, NULL);
+    }
+    else
+    {
+        self->block_data = NULL;
+    }
+    
+    return self;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_block_del (QPaceBlocksBlock* p_self)
+{
+    if (*p_self)
+    {
+        QPaceBlocksBlock self = *p_self;
+        
+        if (self->on_block_event)
+        {
+            self->on_block_event (self->user_ptr, QPACE_EVENT_REMOVE, self->block_data);
+        }
+        
+        cape_list_del (&(self->elements));
+        
+        CAPE_DEL (p_self, struct QPaceBlocksBlock_s);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+number_t qpace_blocks_block_size (QPaceBlocksBlock self)
+{
+    return cape_list_size (self->elements);
+}
+
+//-----------------------------------------------------------------------------
+
+static void qpace_blocks_block_add_element (QPaceBlocksBlock self, QPaceBlocksElement element)
+{
+    cape_list_push_back (self->elements, element);
+    element->block = self;
+}
+
+//-----------------------------------------------------------------------------
+
+int qpace_blocks_block_move_element (QPaceBlocksBlock self, CapeListNode n, QPaceBlocksBlock target)
+{
+    if (self == target)
+    {
+        return FALSE;
+    }
+
+    {
+        QPaceBlocksElement element_to_move = cape_list_node_extract (self->elements, n);
+        
+        qpace_blocks_block_add_element (target, element_to_move);
+    }
+    
+    return TRUE;
+}
+
+//-----------------------------------------------------------------------------
+
+int qpace_blocks_block_evacuate (QPaceBlocksBlock self, CapeList other_blocks)
+{
+    QPaceBlocksBlock last_next = NULL;
+    
+    while (TRUE)
+    {
+        {
+            QPaceBlocksBlock next = cape_list_pop_front (other_blocks);
+
+            if (NULL == next)
+            {
+                next = last_next;
+            }
+
+            if (NULL == next)
+            {
+                return FALSE;
+            }
+
+            last_next = next;
+        }
+
+        {
+            QPaceBlocksElement element_to_move = cape_list_pop_back (self->elements);
+
+            if (NULL == element_to_move)
+            {
+                return TRUE;
+            }
+
+            qpace_blocks_block_add_element (last_next, element_to_move);
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static void __STDCALL qpace_blocks_context__elements__on_del (void* key, void* val)
+{
+    {
+        CapeString h = key; cape_str_del (&h);
+    }
+    {
+        QPaceBlocksElement h = val; qpace_blocks_element_del (&h);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static void __STDCALL qpace_blocks_context__blocks__on_del (void* ptr)
+{
+    QPaceBlocksBlock h = ptr; qpace_blocks_block_del (&h);
+}
+
+//-----------------------------------------------------------------------------
+
+struct QPaceBlocksContext_s
+{
+    QPace qpace;         // reference
+    
+    CapeMap elements;
+    CapeList blocks;
+    
+    number_t max_elements;
+    
+    void* context_user_ptr;
+    fct_qpace_blocks__on_context_event on_context_event;
+    
+    void* block_user_ptr;
+    fct_qpace_blocks__on_block_event on_block_event;
+    
+    void* context_data;
+    
+}; typedef struct QPaceBlocksContext_s* QPaceBlocksContext;
+
+//-----------------------------------------------------------------------------
+
+QPaceBlocksContext qpace_blocks_context_new (QPace qpace, number_t max_elements, void* context_user_ptr, fct_qpace_blocks__on_context_event on_context_event, void* block_user_ptr, fct_qpace_blocks__on_block_event on_block_event)
+{
+    QPaceBlocksContext self = CAPE_NEW (struct QPaceBlocksContext_s);
+        
+    self->qpace = qpace;
+    
+    self->elements = cape_map_new (cape_map__compare__s, qpace_blocks_context__elements__on_del, NULL);
+    self->blocks = cape_list_new (qpace_blocks_context__blocks__on_del);
+
+    self->max_elements = max_elements;
+    
+    self->context_user_ptr = context_user_ptr;
+    self->on_context_event = on_context_event;
+    
+    self->block_user_ptr = block_user_ptr;
+    self->on_block_event = on_block_event;
+    
+    if (self->on_context_event)
+    {
+        self->context_data = self->on_context_event (self->context_user_ptr, QPACE_EVENT_ADD, NULL);
+    }
+    else
+    {
+        self->context_data = NULL;
+    }
+    
+    return self;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_context_del (QPaceBlocksContext* p_self)
+{
+    if (*p_self)
+    {
+        QPaceBlocksContext self = *p_self;
+        
+        if (self->on_context_event)
+        {
+            self->context_data = self->on_context_event (self->context_user_ptr, QPACE_EVENT_REMOVE, self->context_data);
+        }
+
+        cape_map_del (&(self->elements));
+        cape_list_del (&(self->blocks));
+        
+        CAPE_DEL (p_self, struct QPaceBlocksContext_s);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static CapeList qpace_blocks_context__create_smallest_block_list (QPaceBlocksContext self, number_t max_length)
+{
+    CapeList ret = cape_list_new (NULL);
+    
+    number_t element_count = cape_map_size (self->elements);
+    number_t block_count = cape_list_size (self->blocks);
+
+    // calculate average blocksize
+    number_t optimal_fill_count = element_count / block_count;
+    number_t max_list_length = max_length;
+    
+    // local opbjects
+    CapeListCursor* cursor = cape_list_cursor_new (self->blocks, CAPE_DIRECTION_FORW);
+
+    while ((max_list_length > 0) && cape_list_cursor_next (cursor))
+    {
+        QPaceBlocksBlock block = cape_list_node_data (cursor->node);
+
+        number_t current_distance;
+
+        for (current_distance = optimal_fill_count - qpace_blocks_block_size (block); (max_list_length > 0) && (current_distance > 0); current_distance--, max_list_length--)
+        {
+            // how many should be inserted?
+            cape_list_push_back (ret, block);
+        }
+    }
+    
+    cape_list_cursor_del (&cursor);
+
+    return ret;
+}
+
+//-----------------------------------------------------------------------------
+
+static QPaceBlocksBlock qpace_blocks_context__extract_smallest_block (QPaceBlocksContext self)
+{
+    QPaceBlocksBlock ret = NULL;
+    
+    number_t min_block_size = 0;
+    CapeListNode node_to_extract = NULL;
+    
+    // local opbjects
+    CapeListCursor* cursor = cape_list_cursor_new (self->blocks, CAPE_DIRECTION_FORW);
+
+    while (cape_list_cursor_next (cursor))
+    {
+        QPaceBlocksBlock block = cape_list_node_data (cursor->node);
+
+        number_t size = qpace_blocks_block_size (block);
+
+        if (NULL == node_to_extract || size < min_block_size)
+        {
+            min_block_size = size;
+            node_to_extract = cursor->node;
+        }
+    }
+
+    cape_list_cursor_del (&cursor);
+    
+    if (node_to_extract)
+    {
+        ret = cape_list_node_extract (self->blocks, node_to_extract);
+    }
+
+    return ret;
+}
+
+//-----------------------------------------------------------------------------
+
+static void qpace_blocks_context__compact (QPaceBlocksContext self)
+{
+    number_t element_count = cape_map_size (self->elements);
+    number_t block_count = cape_list_size (self->blocks);
+
+    number_t required_blocks = element_count / self->max_elements;
+
+    if (element_count % self->max_elements)
+    {
+        required_blocks++;
+    }
+
+    while (block_count > required_blocks)
+    {
+        CapeList evacuation_list;
+        
+        // Select the smallest block as source.
+        QPaceBlocksBlock source = qpace_blocks_context__extract_smallest_block (self);
+
+        if (NULL == source)
+        {
+            break;
+        }
+        
+        evacuation_list = qpace_blocks_context__create_smallest_block_list (self, qpace_blocks_block_size (source));
+        
+        // Move all elements from source to the remaining blocks.
+        if (qpace_blocks_block_evacuate (source, evacuation_list))
+        {
+            // remove the now empty block.
+            qpace_blocks_block_del (&source);
+        }
+        else
+        {
+            cape_log_msg (CAPE_LL_WARN, "QPACE", "blocks", "block can't be evacuate");
+            
+            // re-add the block and log an error
+            cape_list_push_back (self->blocks, (void*)source);
+        }
+
+        cape_list_del (&evacuation_list);
+
+        block_count--;
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static void qpace_blocks_context__rebalance (QPaceBlocksContext self)
+{
+    qpace_blocks_context__compact (self);
+    
+    while (TRUE)
+    {
+        QPaceBlocksBlock source = NULL;
+        QPaceBlocksBlock target = NULL;
+
+        number_t source_size = 0;
+        number_t target_size = 0;
+
+        {
+            CapeListCursor* cursor = cape_list_cursor_new (self->blocks, CAPE_DIRECTION_FORW);
+
+            // Find the most and least populated blocks.
+            while (cape_list_cursor_next (cursor))
+            {
+                QPaceBlocksBlock block = cape_list_node_data (cursor->node);
+
+                number_t size = qpace_blocks_block_size (block);
+
+                if (NULL == source || size > source_size)
+                {
+                    source = block;
+                    source_size = size;
+                }
+
+                if (NULL == target || size < target_size)
+                {
+                    target = block;
+                    target_size = size;
+                }
+            }
+
+            cape_list_cursor_del (&cursor);
+        }
+
+        // Nothing to balance.
+        if (NULL == source || NULL == target || source == target)
+        {
+            return;
+        }
+
+        // Distribution is already balanced.
+        if (source_size - target_size <= 1)
+        {
+            return;
+        }
+
+        if (target_size >= self->max_elements)
+        {
+            return;
+        }
+        
+        // Find an element in the source block.
+        {
+            CapeListNode element_node = cape_list_node_front (source->elements);
+
+            if (NULL == element_node)
+            {
+                return;
+            }
+
+            // Move one element to the target block.
+            if (!qpace_blocks_block_move_element (source, element_node, target))
+            {
+                return;
+            }
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static QPaceBlocksBlock qpace_blocks_context__find_block (QPaceBlocksContext self)
+{
+    QPaceBlocksBlock result = NULL;
+
+    CapeListCursor* cursor = cape_list_cursor_new (self->blocks, CAPE_DIRECTION_FORW);
+
+    number_t max_avaiable_block_count = 0;
+    
+    while (cape_list_cursor_next (cursor))
+    {
+        QPaceBlocksBlock block = cape_list_node_data (cursor->node);
+
+        number_t available_block_count = self->max_elements - qpace_blocks_block_size (block);
+        
+        if (0 >= available_block_count)
+        {
+            // don't consider already full filled blocks
+            continue;
+        }
+
+        if (available_block_count > max_avaiable_block_count)
+        {
+            max_avaiable_block_count = available_block_count;
+            result = block;
+        }
+    }
+    
+    cape_list_cursor_del (&cursor);
+
+    if (NULL == result)
+    {
+        // create a new block
+        result = qpace_blocks_block_new (self->block_user_ptr, self->on_block_event);
+        
+        // transfer ownershipment to blocks
+        cape_list_push_back (self->blocks, (void*)result);
+        result = NULL;
+
+        // start a rebalance
+        qpace_blocks_context__rebalance (self);
+        
+        result = qpace_blocks_context__find_block (self);
+    }
+    
+    return result;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_context_add (QPaceBlocksContext self, const CapeString data_key)
+{
+    CapeMapNode n = cape_map_find (self->elements, (void*)data_key);
+    
+    if (n)
+    {
+        // double entry
+    }
+    else
+    {
+        // check in which block the data might be going?
+        QPaceBlocksBlock block = qpace_blocks_context__find_block (self);
+        
+        
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+struct QPaceBlocks_s
+{
+    QPace qpace;         // reference
+    CapeMap contexts;
+    
+    number_t max_elements;;
+    
+    void* user_ptr;
+    fct_qpace_blocks__on_context_event on_context_event;
+    fct_qpace_blocks__on_block_event on_block_event;
+};
+
+//-----------------------------------------------------------------------------
+
+static void __STDCALL qpace_blocks__contexts__on_del (void* key, void* val)
+{
+    {
+        CapeString h = key; cape_str_del (&h);
+    }
+    {
+        QPaceBlocksContext h = val; qpace_blocks_context_del (&h);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+QPaceBlocks qpace_blocks_new (QPace qpace)
+{
+    QPaceBlocks self = CAPE_NEW (struct QPaceBlocks_s);
+        
+    self->qpace = qpace;
+    self->contexts = cape_map_new (cape_map__compare__s, qpace_blocks__contexts__on_del, NULL);
+    
+    self->max_elements = 100;
+    
+    self->user_ptr = NULL;
+    self->on_context_event = NULL;
+    self->on_block_event = NULL;
+    
+    return self;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_del (QPaceBlocks* p_self)
+{
+    if (*p_self)
+    {
+        QPaceBlocks self = *p_self;
+        
+        cape_map_del (&(self->contexts));
+        
+        CAPE_DEL (p_self, struct QPaceBlocks_s);
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+static int __STDCALL qpace_blocks__on_pace_event (void* user_ptr, QPaceItem qpace_item, QPACE_EVENT type)
+{
+    QPaceBlocks self = user_ptr;
+    
+    switch (type)
+    {
+        case QPACE_EVENT_ADD:
+        {
+            
+            
+            break;
+        }
+        case QPACE_EVENT_REMOVE:
+        {
+            
+            
+            break;
+        }
+    }
+    
+    return TRUE;
+}
+
+//-----------------------------------------------------------------------------
+
+static void* __STDCALL qpace_blocks__on_block_event (void* user_ptr, QPACE_EVENT type, void* data)
+{
+    QPaceBlocks self = user_ptr;
+    
+    switch (type)
+    {
+        case QPACE_EVENT_ADD:
+        {
+            void* block_data = NULL;
+            
+            if (self->on_block_event)
+            {
+                block_data = self->on_block_event (self->user_ptr, QPACE_EVENT_ADD, NULL);
+            }
+            
+            return qpace_add (self->qpace, 10, block_data, qpace_blocks__on_pace_event);
+        }
+        case QPACE_EVENT_REMOVE:
+        {
+            QPaceItem qpace_item = (QPaceItem)data;
+            
+            void* block_data = qpace_item_user_ptr (qpace_item);
+            
+            qpace_rm (self->qpace, (QPaceItem)data);
+
+            if (self->on_block_event)
+            {
+                self->on_block_event (self->user_ptr, QPACE_EVENT_REMOVE, block_data);
+            }
+            
+            return NULL;
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_cb (QPaceBlocks self, void* user_ptr, fct_qpace_blocks__on_context_event on_context_event, fct_qpace_blocks__on_block_event on_block_event)
+{
+    self->user_ptr = user_ptr;
+    
+    self->on_context_event = on_context_event;
+    self->on_block_event = on_block_event;
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_add (QPaceBlocks self, const CapeString context_key, const CapeString data_key)
+{
+    CapeMapNode n = cape_map_find (self->contexts, (void*)context_key);
+    
+    QPaceBlocksContext context;
+    
+    if (n)
+    {
+        context = cape_map_node_value (n);
+    }
+    else
+    {
+        if (self->qpace)
+        {
+            // use the internal callbacks to handle qpace integration
+            context = qpace_blocks_context_new (self->qpace, self->max_elements, self->user_ptr, self->on_context_event, self, qpace_blocks__on_block_event);
+        }
+        else
+        {
+            // use the user given callbacks
+            context = qpace_blocks_context_new (self->qpace, self->max_elements, self->user_ptr, self->on_context_event, self->user_ptr, self->on_block_event);
+        }
+
+        // add a new entry
+        cape_map_insert (self->contexts, (void*)cape_str_cp (context_key), (void*)context);
+    }
+    
+    qpace_blocks_context_add (context, data_key);
+}
+
+//-----------------------------------------------------------------------------
+
+void qpace_blocks_rm (QPaceBlocks self, const CapeString context_key, const CapeString data_key)
+{
+    
+}
+
+//-----------------------------------------------------------------------------
