@@ -355,7 +355,8 @@ void setUp (void)
         g_blocks,
         &g_state,
         qpace_blocks_stress__on_context_event,
-        qpace_blocks_stress__on_block_event
+        qpace_blocks_stress__on_block_event,
+        NULL
     );
 
     g_timer = cape_stoptimer_new ();

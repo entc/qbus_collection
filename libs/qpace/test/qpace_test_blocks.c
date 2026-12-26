@@ -124,7 +124,8 @@ void setUp (void)
         g_blocks,
         &g_state,
         qpace_blocks_test__on_context_event,
-        qpace_blocks_test__on_block_event
+        qpace_blocks_test__on_block_event,
+        NULL
     );
 }
 

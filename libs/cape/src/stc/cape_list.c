@@ -160,67 +160,99 @@ int cape_list_hasContent (CapeList self)
 
 void* cape_list_position (CapeList self, int position)
 {
-  void* ret = NULL;
-  
-  CapeListCursor* cursor = cape_list_cursor_new (self, CAPE_DIRECTION_FORW);
-  
-  while (cape_list_cursor_next (cursor) && (ret == NULL))
-  {
-    if (cursor->position == position)
+    CapeListNode node;
+
+    if (!self || position < 0 || (unsigned long) position >= self->size)
     {
-      ret = cape_list_node_data (cursor->node);
+        return NULL;
     }
-  }
-  
-  cape_list_cursor_del (&cursor);
-  
-  return ret;
+
+    // Traverse from the closer end.
+
+    if ((unsigned long) position <= self->size / 2)
+    {
+        node = self->fpos;
+
+        while (position-- > 0)
+        {
+            node = node->next;
+        }
+    }
+    else
+    {
+        unsigned long offset = self->size - 1 - (unsigned long) position;
+
+        node = self->lpos;
+
+        while (offset-- > 0)
+        {
+            node = node->prev;
+        }
+    }
+
+    return node->data;
 }
 
 //-----------------------------------------------------------------------------
 
 CapeListNode cape_list_push_max (CapeList self, void* data, number_t max_size)
 {
-  CapeListNode node = cape_list_push_back (self, data);
-  
-  if (max_size > 0)
-  {
-    while (self->size > max_size)
+    CapeListNode node = cape_list_push_back (self, data);
+
+    while (max_size > 0 && self->size > max_size)
     {
-      void* data_to_delete = cape_list_pop_front (self);
-      
-      if (data_to_delete && self->onDestroy)
-      {
-        self->onDestroy (data_to_delete);
-      }
+        CapeListNode first = self->fpos;
+        CapeListNode next = first->next;
+        void* data_to_delete = first->data;
+
+        self->fpos = next;
+
+        if (next)
+        {
+            next->prev = NULL;
+        }
+        else
+        {
+            self->lpos = NULL;
+        }
+
+        self->size--;
+
+        CAPE_DEL (&first, struct CapeListNode_s);
+
+        if (data_to_delete && self->onDestroy)
+        {
+            self->onDestroy (data_to_delete);
+        }
     }
-  }
-    
-  return node;
+
+    return node;
 }
 
 //-----------------------------------------------------------------------------
 
 CapeListNode cape_list_find_first (CapeList self, void* data)
 {
-    CapeListNode ret = NULL;
-    
-    CapeListCursor* cursor = cape_list_cursor_new (self, CAPE_DIRECTION_FORW);
-    
-    while (cape_list_cursor_next (cursor))
-    {
-        void* current_data = cape_list_node_data (cursor->node);
+    CapeListNode node;
 
-        if (current_data == data)
-        {
-            ret = cursor->node;
-            break;
-        }
+    if (!self)
+    {
+        return NULL;
     }
-    
-    cape_list_cursor_del (&cursor);
-    
-    return ret;
+
+    node = self->fpos;
+
+    while (node)
+    {
+        if (node->data == data)
+        {
+            return node;
+        }
+
+        node = node->next;
+    }
+
+    return NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -338,76 +370,132 @@ void cape_list_node_reposition (CapeList self, CapeListNode node, fct_cape_list_
         return;
     }
 
-    // Find the new position before modifying the list.
-    current = self->fpos;
+    // Check whether the node is already correctly positioned.
 
-    while (current && current != node)
-    {
-        if (on_cmp (node->data, current->data) < 0)
-        {
-            break;
-        }
-
-        current = current->next;
-    }
-
-    if (current == node)
+    if ((!node->prev || on_cmp (node->data, node->prev->data) >= 0) &&
+        (!node->next || on_cmp (node->data, node->next->data) <= 0))
     {
         return;
     }
 
-    // Unlink the node.
-    if (node->prev)
-    {
-        node->prev->next = node->next;
-    }
-    else
-    {
-        self->fpos = node->next;
-    }
+    // Find the new position by traversing backwards.
 
-    if (node->next)
+    if (node->prev && on_cmp (node->data, node->prev->data) < 0)
     {
-        node->next->prev = node->prev;
-    }
-    else
-    {
-        self->lpos = node->prev;
-    }
+        current = node->prev;
 
-    // Insert before the first larger element.
-    if (current)
-    {
-        node->prev = current->prev;
-        node->next = current;
-
-        if (current->prev)
+        while (current && on_cmp (node->data, current->data) < 0)
         {
-            current->prev->next = node;
+            current = current->prev;
+        }
+
+        // Unlink the node.
+
+        if (node->prev)
+        {
+            node->prev->next = node->next;
         }
         else
         {
-            self->fpos = node;
+            self->fpos = node->next;
         }
 
-        current->prev = node;
-    }
-    else
-    {
-        // Append at the end.
-        node->prev = self->lpos;
-        node->next = NULL;
-
-        if (self->lpos)
+        if (node->next)
         {
+            node->next->prev = node->prev;
+        }
+        else
+        {
+            self->lpos = node->prev;
+        }
+
+        // Insert after the last smaller or equal element.
+
+        if (current)
+        {
+            node->prev = current;
+            node->next = current->next;
+
+            if (current->next)
+            {
+                current->next->prev = node;
+            }
+            else
+            {
+                self->lpos = node;
+            }
+
+            current->next = node;
+        }
+        else
+        {
+            // Insert at the beginning.
+
+            node->prev = NULL;
+            node->next = self->fpos;
+
+            self->fpos->prev = node;
+            self->fpos = node;
+        }
+    }
+    // Find the new position by traversing forwards.
+    else if (node->next && on_cmp (node->data, node->next->data) > 0)
+    {
+        current = node->next;
+
+        while (current && on_cmp (node->data, current->data) > 0)
+        {
+            current = current->next;
+        }
+
+        // Unlink the node.
+
+        if (node->prev)
+        {
+            node->prev->next = node->next;
+        }
+        else
+        {
+            self->fpos = node->next;
+        }
+
+        if (node->next)
+        {
+            node->next->prev = node->prev;
+        }
+        else
+        {
+            self->lpos = node->prev;
+        }
+
+        // Insert before the first larger or equal element.
+
+        if (current)
+        {
+            node->next = current;
+            node->prev = current->prev;
+
+            if (current->prev)
+            {
+                current->prev->next = node;
+            }
+            else
+            {
+                self->fpos = node;
+            }
+
+            current->prev = node;
+        }
+        else
+        {
+            // Append at the end.
+
+            node->prev = self->lpos;
+            node->next = NULL;
+
             self->lpos->next = node;
+            self->lpos = node;
         }
-        else
-        {
-            self->fpos = node;
-        }
-
-        self->lpos = node;
     }
 }
 

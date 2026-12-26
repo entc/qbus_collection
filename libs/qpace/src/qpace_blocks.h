@@ -35,9 +35,10 @@ __CAPE_LIBEX     void               qpace_blocks_rm        (QPaceBlocks, const C
 //-----------------------------------------------------------------------------
 
 typedef void*    (__STDCALL *fct_qpace_blocks__on_context_event) (void* user_ptr, QPACE_EVENT type, void* data);
-typedef void*    (__STDCALL *fct_qpace_blocks__on_block_event) (QPaceBlocksBlock block, void* user_ptr, QPACE_EVENT type, void* data);
+typedef void*    (__STDCALL *fct_qpace_blocks__on_block_event) (QPaceBlocksBlock block, void* user_ptr, QPACE_EVENT type, void* block_data);
+typedef void     (__STDCALL *fct_qpace_blocks__on_element_event) (QPaceBlocksBlock source, QPaceBlocksBlock target, void* user_ptr, QPACE_EVENT type, const CapeString data_key);
 
-__CAPE_LIBEX     void               qpace_blocks_cb        (QPaceBlocks, void* user_ptr, fct_qpace_blocks__on_context_event, fct_qpace_blocks__on_block_event);
+__CAPE_LIBEX     void               qpace_blocks_cb        (QPaceBlocks, void* user_ptr, fct_qpace_blocks__on_context_event, fct_qpace_blocks__on_block_event, fct_qpace_blocks__on_element_event);
 
 //-----------------------------------------------------------------------------
 
