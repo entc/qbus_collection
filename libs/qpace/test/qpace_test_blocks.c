@@ -118,7 +118,7 @@ void setUp (void)
 {
     memset (&g_state, 0, sizeof (g_state));
 
-    g_blocks = qpace_blocks_new (NULL, 100);
+    g_blocks = qpace_blocks_new (NULL, 100, 10);
 
     qpace_blocks_cb (
         g_blocks,

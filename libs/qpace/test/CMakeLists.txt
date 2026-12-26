@@ -34,3 +34,13 @@ target_link_libraries(qpace_test_blocks_stress PRIVATE qpace unity)
 add_test(NAME qpace_test_blocks_stress COMMAND qpace_test_blocks_stress)
 
 #----------------------------------------------------------------------------------
+
+add_executable(qpace_test_blocks_scheduler
+    qpace_test_blocks_scheduler.c
+)
+
+target_link_libraries(qpace_test_blocks_scheduler PRIVATE qpace unity)
+
+add_test(NAME qpace_test_blocks_scheduler COMMAND qpace_test_blocks_scheduler)
+
+#----------------------------------------------------------------------------------

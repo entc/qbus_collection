@@ -675,6 +675,7 @@ struct QPaceBlocks_s
     CapeMap contexts;
 
     number_t max_elements;
+    number_t window_ms;
 
     void* user_ptr;
     fct_qpace_blocks__on_context_event on_context_event;
@@ -699,7 +700,7 @@ static void __STDCALL qpace_blocks__contexts__on_del (void* key, void* val)
 
 //-----------------------------------------------------------------------------
 
-QPaceBlocks qpace_blocks_new (QPace qpace, number_t max_elements)
+QPaceBlocks qpace_blocks_new (QPace qpace, number_t max_elements, number_t window_ms)
 {
     QPaceBlocks self = CAPE_NEW (struct QPaceBlocks_s);
 
@@ -707,6 +708,7 @@ QPaceBlocks qpace_blocks_new (QPace qpace, number_t max_elements)
     self->contexts = cape_map_new (cape_map__compare__s, qpace_blocks__contexts__on_del, NULL);
 
     self->max_elements = max_elements;
+    self->window_ms = window_ms;
 
     self->user_ptr = NULL;
     self->on_context_event = NULL;
@@ -775,7 +777,7 @@ static void* __STDCALL qpace_blocks__on_block_event (QPaceBlocksBlock block, voi
                 scheduler_context->block_data = self->on_block_event (block, self->user_ptr, QPACE_EVENT_ADD, NULL);
             }
 
-            return qpace_add (self->qpace, 10, scheduler_context, qpace_blocks__on_pace_event);
+            return qpace_add (self->qpace, self->window_ms, scheduler_context, qpace_blocks__on_pace_event);
         }
 
         case QPACE_EVENT_REMOVE:

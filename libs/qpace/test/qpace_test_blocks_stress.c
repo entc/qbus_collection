@@ -349,7 +349,7 @@ void setUp (void)
 {
     memset (&g_state, 0, sizeof (g_state));
 
-    g_blocks = qpace_blocks_new (NULL, STRESS_MAX_ELEMENTS);
+    g_blocks = qpace_blocks_new (NULL, STRESS_MAX_ELEMENTS, 10);
 
     qpace_blocks_cb (
         g_blocks,

@@ -21,7 +21,7 @@ struct QPaceBlocksElement_s; typedef struct QPaceBlocksElement_s* QPaceBlocksEle
 struct QPaceBlocks_s; typedef struct QPaceBlocks_s* QPaceBlocks;
 
                                     /* constructor: create a new instance of the qpace_item class */
-__CAPE_LIBEX     QPaceBlocks        qpace_blocks_new       (QPace, number_t max_elements);
+__CAPE_LIBEX     QPaceBlocks        qpace_blocks_new       (QPace, number_t max_elements, number_t window_ms);
 
                                     /* cleans and frees all memory */
 __CAPE_LIBEX     void               qpace_blocks_del       (QPaceBlocks*);
