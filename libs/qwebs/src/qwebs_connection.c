@@ -191,7 +191,7 @@ static int qwebs_request__internal__on_url (http_parser* parser, const char *at,
 
     if (cape_list_size (self->url_values) >= 1)
     {
-      CapeListNode n = cape_list_node_front (self->url_values);
+      CapeListNode n = cape_list_front (self->url_values);
 
       // get the first part
       const CapeString first_part = cape_list_node_data (n);
@@ -209,7 +209,7 @@ static int qwebs_request__internal__on_url (http_parser* parser, const char *at,
         {
           // reduce the url values by one
           {
-            CapeListNode n = cape_list_node_front (self->url_values);
+            CapeListNode n = cape_list_front (self->url_values);
 
             cape_list_node_erase (self->url_values, n);
           }

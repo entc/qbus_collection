@@ -288,7 +288,7 @@ void cape_list_node_erase (CapeList self, CapeListNode node)
 
 //-----------------------------------------------------------------------------
 
-CapeListNode cape_list_noed_next (CapeListNode node)
+CapeListNode cape_list_node_next (CapeListNode node)
 {
   if (node)
   {
@@ -302,14 +302,14 @@ CapeListNode cape_list_noed_next (CapeListNode node)
 
 //-----------------------------------------------------------------------------
 
-CapeListNode cape_list_node_front (CapeList self)
+CapeListNode cape_list_front (CapeList self)
 {
   return self->fpos;
 }
 
 //-----------------------------------------------------------------------------
 
-CapeListNode cape_list_node_back (CapeList self)
+CapeListNode cape_list_back (CapeList self)
 {
   return self->lpos;
 }
@@ -325,6 +325,90 @@ void cape_list_node_swap (CapeListNode node1, CapeListNode node2)
     node1->data = node2->data;
     node2->data = h;
   }
+}
+
+//-----------------------------------------------------------------------------
+
+void cape_list_node_reposition (CapeList self, CapeListNode node, fct_cape_list_onCompare on_cmp)
+{
+    CapeListNode current;
+
+    if (!self || !node || !on_cmp || self->size < 2)
+    {
+        return;
+    }
+
+    // Find the new position before modifying the list.
+    current = self->fpos;
+
+    while (current && current != node)
+    {
+        if (on_cmp (node->data, current->data) < 0)
+        {
+            break;
+        }
+
+        current = current->next;
+    }
+
+    if (current == node)
+    {
+        return;
+    }
+
+    // Unlink the node.
+    if (node->prev)
+    {
+        node->prev->next = node->next;
+    }
+    else
+    {
+        self->fpos = node->next;
+    }
+
+    if (node->next)
+    {
+        node->next->prev = node->prev;
+    }
+    else
+    {
+        self->lpos = node->prev;
+    }
+
+    // Insert before the first larger element.
+    if (current)
+    {
+        node->prev = current->prev;
+        node->next = current;
+
+        if (current->prev)
+        {
+            current->prev->next = node;
+        }
+        else
+        {
+            self->fpos = node;
+        }
+
+        current->prev = node;
+    }
+    else
+    {
+        // Append at the end.
+        node->prev = self->lpos;
+        node->next = NULL;
+
+        if (self->lpos)
+        {
+            self->lpos->next = node;
+        }
+        else
+        {
+            self->fpos = node;
+        }
+
+        self->lpos = node;
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -414,66 +498,6 @@ CapeList cape_list_slice_extract (CapeList self, CapeListNode nodeFrom, CapeList
     self->size -= count;
 
     return slice;
-}
-
-//-----------------------------------------------------------------------------
-
-void cape_list_link_prev (CapeList self, CapeListNode node, CapeListNode prev)
-{
-  if (prev)
-  {
-    if (node)
-    {
-      node->prev = prev;
-    }
-    else
-    {
-      self->lpos = prev;
-    }
-    
-    prev->next = node;
-  }
-  else
-  {
-    if (node)
-    {
-      node->prev = NULL;
-    }
-    else
-    {
-      // this should never happen
-    }
-    
-    self->fpos = node;
-  }
-}
-
-//-----------------------------------------------------------------------------
-
-static void cape_list__link_next (CapeList self, CapeListNode node, CapeListNode next)
-{
-    if (next)
-    {
-        if (node)
-        {
-            node->next = next;
-        }
-        else
-        {
-            self->fpos = next;
-        }
-
-        next->prev = node;
-    }
-    else
-    {
-        if (node)
-        {
-            node->next = NULL;
-        }
-
-        self->lpos = node;
-    }
 }
 
 //-----------------------------------------------------------------------------

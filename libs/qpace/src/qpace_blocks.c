@@ -495,7 +495,7 @@ static void qpace_blocks_context__rebalance (QPaceBlocksContext self)
         
         // Find an element in the source block.
         {
-            CapeListNode element_node = cape_list_node_front (source->elements);
+            CapeListNode element_node = cape_list_front (source->elements);
 
             if (NULL == element_node)
             {

@@ -2342,7 +2342,7 @@ CapeUdc cape_udc_get_first (CapeUdc self)
   {
     case CAPE_UDC_LIST:
     {
-      CapeListNode n = cape_list_node_front (self->data);
+      CapeListNode n = cape_list_front (self->data);
 
       if (n)
       {
@@ -2381,7 +2381,7 @@ CapeUdc cape_udc_get_last (CapeUdc self)
   {
     case CAPE_UDC_LIST:
     {
-      CapeListNode n = cape_list_node_back (self->data);
+      CapeListNode n = cape_list_back (self->data);
 
       if (n)
       {

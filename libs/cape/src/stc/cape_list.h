@@ -29,6 +29,10 @@ __CAPE_LIBEX   void*             cape_list_pop_front        (CapeList);
 
 __CAPE_LIBEX   void*             cape_list_pop_back         (CapeList);
 
+__CAPE_LIBEX   CapeListNode      cape_list_front            (CapeList);
+
+__CAPE_LIBEX   CapeListNode      cape_list_back             (CapeList);
+
 __CAPE_LIBEX   unsigned long     cape_list_size             (CapeList);
 
 __CAPE_LIBEX   int               cape_list_empty            (CapeList);
@@ -43,24 +47,6 @@ __CAPE_LIBEX   CapeListNode      cape_list_find_first       (CapeList, void* dat
 
 //-----------------------------------------------------------------------------
 
-__CAPE_LIBEX   void              cape_list_node_replace     (CapeList, CapeListNode, void* data);
-
-__CAPE_LIBEX   void*             cape_list_node_data        (CapeListNode);
-
-__CAPE_LIBEX   void*             cape_list_node_extract     (CapeList, CapeListNode);
-
-__CAPE_LIBEX   void              cape_list_node_erase       (CapeList, CapeListNode);
-
-__CAPE_LIBEX   CapeListNode      cape_list_node_next        (CapeListNode);
-
-__CAPE_LIBEX   CapeListNode      cape_list_node_front       (CapeList);
-
-__CAPE_LIBEX   CapeListNode      cape_list_node_back        (CapeList);
-
-__CAPE_LIBEX   void              cape_list_node_swap        (CapeListNode, CapeListNode);
-
-//-----------------------------------------------------------------------------
-
 typedef int (__STDCALL *fct_cape_list_onCompare) (void* ptr1, void* ptr2);
 
                                  /* sorts the list by the given callback */
@@ -71,6 +57,25 @@ __CAPE_LIBEX   CapeListNode      cape_list_insert           (CapeList, void* dat
 
                                  /* removes items with the same content, on_compare: true = equal, false = not equal */
 __CAPE_LIBEX   void              cape_list_distinct         (CapeList, fct_cape_list_onCompare);
+
+//-----------------------------------------------------------------------------
+
+                                 /* replaces the node's data, calls the data remove function */
+__CAPE_LIBEX   void              cape_list_node_replace     (CapeList, CapeListNode, void* data);
+
+                                 /* returns the node's data pointer */
+__CAPE_LIBEX   void*             cape_list_node_data        (CapeListNode);
+
+__CAPE_LIBEX   void*             cape_list_node_extract     (CapeList, CapeListNode);
+
+__CAPE_LIBEX   void              cape_list_node_erase       (CapeList, CapeListNode);
+
+__CAPE_LIBEX   CapeListNode      cape_list_node_next        (CapeListNode);
+
+__CAPE_LIBEX   void              cape_list_node_swap        (CapeListNode, CapeListNode);
+
+                                 /* repositions an existing node according to the sorting callback. */
+__CAPE_LIBEX   void              cape_list_node_reposition  (CapeList, CapeListNode, fct_cape_list_onCompare);
 
 //-----------------------------------------------------------------------------
 

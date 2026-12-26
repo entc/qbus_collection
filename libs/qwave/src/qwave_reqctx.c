@@ -173,7 +173,7 @@ void qwave_reqctx__parse_parts (QWaveReqctx self)
 
     if (cape_list_size (url_values) >= 1)
     {
-        CapeListNode n = cape_list_node_front (url_values);
+        CapeListNode n = cape_list_front (url_values);
         
         // get the first part
         const CapeString first_part = cape_list_node_data (n);
