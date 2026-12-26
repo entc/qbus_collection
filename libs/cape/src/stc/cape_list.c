@@ -162,7 +162,7 @@ void* cape_list_position (CapeList self, int position)
 {
   void* ret = NULL;
   
-  CapeListCursor* cursor = cape_list_cursor_create (self, CAPE_DIRECTION_FORW);
+  CapeListCursor* cursor = cape_list_cursor_new (self, CAPE_DIRECTION_FORW);
   
   while (cape_list_cursor_next (cursor) && (ret == NULL))
   {
@@ -172,7 +172,7 @@ void* cape_list_position (CapeList self, int position)
     }
   }
   
-  cape_list_cursor_destroy (&cursor);
+  cape_list_cursor_del (&cursor);
   
   return ret;
 }
@@ -197,6 +197,30 @@ CapeListNode cape_list_push_max (CapeList self, void* data, number_t max_size)
   }
     
   return node;
+}
+
+//-----------------------------------------------------------------------------
+
+CapeListNode cape_list_find_first (CapeList self, void* data)
+{
+    CapeListNode ret = NULL;
+    
+    CapeListCursor* cursor = cape_list_cursor_new (self, CAPE_DIRECTION_FORW);
+    
+    while (cape_list_cursor_next (cursor))
+    {
+        void* current_data = cape_list_node_data (cursor->node);
+
+        if (current_data == data)
+        {
+            ret = cursor->node;
+            break;
+        }
+    }
+    
+    cape_list_cursor_del (&cursor);
+    
+    return ret;
 }
 
 //-----------------------------------------------------------------------------
@@ -307,80 +331,89 @@ void cape_list_node_swap (CapeListNode node1, CapeListNode node2)
 
 CapeList cape_list_slice_extract (CapeList self, CapeListNode nodeFrom, CapeListNode nodeTo)
 {
-  CapeListNode prev = NULL;
-  CapeListNode next = NULL;
-  
-  CapeList slice = CAPE_NEW(struct CapeList_s);
-  
-  slice->onDestroy = self->onDestroy;
-  slice->fpos = NULL;
-  slice->lpos = NULL;
-  
-  slice->size = 0;
-  
-  if (nodeFrom)
-  {
-    prev = nodeFrom->prev;
-    nodeFrom->prev = NULL;      // terminate
-    
-    slice->fpos = nodeFrom;
-  }
-  else
-  {
-    slice->fpos = self->fpos;   // use first node
-  }
-  
-  if (nodeTo)
-  {
-    next = nodeTo->next;
-    nodeTo->next = NULL;        // terminate
-    
-    slice->lpos = nodeTo;
-  }
-  else
-  {
-    slice->lpos = self->lpos;   // use last node
-  }
-  
-  // count elements
-  if ((slice->fpos == self->fpos)&&(slice->lpos == self->lpos))
-  {
-    slice->size = self->size;
-  }
-  else
-  {
-    CapeListCursor cursor;
-    cape_list_cursor_init (slice, &cursor, CAPE_DIRECTION_FORW);
-    
-    // iterate to find the correct size
-    while (cape_list_cursor_next (&cursor))
+    CapeList slice;
+    CapeListNode current;
+    CapeListNode prev;
+    CapeListNode next;
+    unsigned long count = 0;
+
+    if (!self || !self->fpos)
     {
-      slice->size++;
+        return NULL;
     }
-  }
-  
-  self->size = self->size - slice->size;
-  
-  // cut out
-  if (prev)
-  {
-    prev->next = next;
-  }
-  else
-  {
-    self->fpos = next;
-  }
-  
-  if (next)
-  {
-    next->prev = prev;
-  }
-  else
-  {
-    self->lpos = prev;
-  }
-  
-  return slice;
+
+    // Resolve the range boundaries.
+
+    if (!nodeFrom)
+    {
+        nodeFrom = self->fpos;
+    }
+
+    if (!nodeTo)
+    {
+        nodeTo = self->lpos;
+    }
+
+    // Verify that both boundaries belong to this list and that
+    // nodeTo is reachable from nodeFrom.
+
+    current = nodeFrom;
+
+    while (current && current != nodeTo)
+    {
+        count++;
+        current = current->next;
+    }
+
+    if (!current)
+    {
+        return NULL;
+    }
+
+    count++;
+
+    // Create the slice.
+
+    slice = CAPE_NEW (struct CapeList_s);
+
+    slice->onDestroy = self->onDestroy;
+    slice->fpos = nodeFrom;
+    slice->lpos = nodeTo;
+    slice->size = count;
+
+    // Remember the surrounding nodes.
+
+    prev = nodeFrom->prev;
+    next = nodeTo->next;
+
+    // Detach the extracted range from the original list.
+
+    if (prev)
+    {
+        prev->next = next;
+    }
+    else
+    {
+        self->fpos = next;
+    }
+
+    if (next)
+    {
+        next->prev = prev;
+    }
+    else
+    {
+        self->lpos = prev;
+    }
+
+    // Terminate the extracted slice.
+
+    nodeFrom->prev = NULL;
+    nodeTo->next = NULL;
+
+    self->size -= count;
+
+    return slice;
 }
 
 //-----------------------------------------------------------------------------
@@ -417,34 +450,30 @@ void cape_list_link_prev (CapeList self, CapeListNode node, CapeListNode prev)
 
 //-----------------------------------------------------------------------------
 
-void cape_list_link_next (CapeList self, CapeListNode node, CapeListNode next)
+static void cape_list__link_next (CapeList self, CapeListNode node, CapeListNode next)
 {
-  if (next)
-  {
-    if (node)
+    if (next)
     {
-      node->next = next;
+        if (node)
+        {
+            node->next = next;
+        }
+        else
+        {
+            self->fpos = next;
+        }
+
+        next->prev = node;
     }
     else
     {
-      self->fpos = next;
+        if (node)
+        {
+            node->next = NULL;
+        }
+
+        self->lpos = node;
     }
-    
-    next->prev = node;
-  }
-  else
-  {
-    if (node)
-    {
-      node->next = NULL;
-    }
-    else
-    {
-      // this should never happen
-    }
-    
-    self->lpos = node;
-  }
 }
 
 //-----------------------------------------------------------------------------
@@ -559,34 +588,110 @@ void cape_list_sort (CapeList self, fct_cape_list_onCompare onCompare)
 
 //-----------------------------------------------------------------------------
 
+CapeListNode cape_list_insert (CapeList self, void* data, fct_cape_list_onCompare on_compare)
+{
+    CapeListNode node;
+    CapeListNode current;
+
+    if (NULL == on_compare)
+    {
+        return cape_list_push_back (self, data);
+    }
+
+    node = CAPE_NEW (struct CapeListNode_s);
+
+    node->data = data;
+    node->next = NULL;
+    node->prev = NULL;
+
+    current = self->fpos;
+
+    while (current)
+    {
+        if (on_compare (data, current->data) < 0)
+        {
+            // Insert before the current node.
+
+            node->next = current;
+            node->prev = current->prev;
+
+            if (current->prev)
+            {
+                current->prev->next = node;
+            }
+            else
+            {
+                self->fpos = node;
+            }
+
+            current->prev = node;
+
+            self->size++;
+
+            return node;
+        }
+
+        current = current->next;
+    }
+
+    // No larger element found. Append at the end.
+
+    node->prev = self->lpos;
+
+    if (self->lpos)
+    {
+        self->lpos->next = node;
+    }
+    else
+    {
+        self->fpos = node;
+    }
+
+    self->lpos = node;
+
+    self->size++;
+
+    return node;
+}
+
+//-----------------------------------------------------------------------------
+
 void cape_list_distinct (CapeList self, fct_cape_list_onCompare on_compare)
 {
     CapeListNode current;
-        
+
     if (!self || !on_compare)
     {
         return;
     }
-    
-    // start with first position
+
     current = self->fpos;
-    
+
     while (current)
     {
         CapeListNode prev = current;
         CapeListNode check = current->next;
-        
+
         while (check)
         {
-            // returns TRUE if both elements are equal
             if (on_compare (current->data, check->data))
             {
-                prev->next = check->next;
+                CapeListNode next = check->next;
 
-                if (check == self->lpos)
+                // Remove the duplicate from the linked list.
+
+                prev->next = next;
+
+                if (next)
+                {
+                    next->prev = prev;
+                }
+                else
                 {
                     self->lpos = prev;
                 }
+
+                // Destroy the duplicate data.
 
                 if (self->onDestroy)
                 {
@@ -597,7 +702,7 @@ void cape_list_distinct (CapeList self, fct_cape_list_onCompare on_compare)
 
                 self->size--;
 
-                check = prev->next;
+                check = next;
             }
             else
             {
@@ -605,7 +710,7 @@ void cape_list_distinct (CapeList self, fct_cape_list_onCompare on_compare)
                 check = check->next;
             }
         }
-        
+
         current = current->next;
     }
 }
@@ -754,69 +859,71 @@ int cape_list_cursor_prev (CapeListCursor* cursor)
 
 void* cape_list_cursor_extract (CapeList self, CapeListCursor* cursor)
 {
-  CapeListNode node = cursor->node;
-  void* ret = NULL;
-  
-  if (node)
-  {
-    CapeListNode prev = node->prev;
-    CapeListNode next = node->next;
-    
-    if (prev)
-    {
-      prev->next = next;
-      
-      if (cursor->direction == CAPE_DIRECTION_FORW)
-      {
-        // adjust the cursor
-        cursor->node = prev;
-      }
-    }
-    else
-    {
-      // this was the first node
-      self->fpos = next;
-      
-      if (cursor->direction == CAPE_DIRECTION_FORW)
-      {
-        // reset cursor
-        cape_list_cursor_init (self, cursor, cursor->direction);
-      }
-    }
-    
-    if (next)
-    {
-      next->prev = prev;
-      
-      if (cursor->direction == CAPE_DIRECTION_PREV)
-      {
-        // adjust the cursor
-        cursor->node = next;
-      }
-    }
-    else
-    {
-      // this was the last node
-      self->lpos = prev;
+    CapeListNode node = cursor->node;
+    void* ret = NULL;
 
-      if (cursor->direction == CAPE_DIRECTION_PREV)
-      {
-        // reset cursor
-        cape_list_cursor_init (self, cursor, cursor->direction);
-      }
-    }
-    
-    ret = node->data;
-    
-    CAPE_DEL(&node, struct CapeListNode_s);
-    
-    if (self->size > 0)
+    if (node)
     {
-      self->size--;
+        CapeListNode prev = node->prev;
+        CapeListNode next = node->next;
+
+        // Unlink from the previous node.
+
+        if (prev)
+        {
+            prev->next = next;
+        }
+        else
+        {
+            self->fpos = next;
+        }
+
+        // Unlink from the next node.
+
+        if (next)
+        {
+            next->prev = prev;
+        }
+        else
+        {
+            self->lpos = prev;
+        }
+
+        // Adjust the cursor according to the iteration direction.
+
+        if (cursor->direction == CAPE_DIRECTION_FORW)
+        {
+            if (prev)
+            {
+                cursor->node = prev;
+                cursor->position--;
+            }
+            else
+            {
+                cape_list_cursor_init (self, cursor, cursor->direction);
+            }
+        }
+        else
+        {
+            if (next)
+            {
+                cursor->node = next;
+                cursor->position--;
+            }
+            else
+            {
+                cape_list_cursor_init (self, cursor, cursor->direction);
+            }
+        }
+
+        ret = node->data;
+
+        CAPE_DEL (&node, struct CapeListNode_s);
+
+        self->size--;
     }
-  }
-  
-  return ret;
+
+    return ret;
 }
 
 //-----------------------------------------------------------------------------
@@ -833,51 +940,87 @@ void cape_list_cursor_erase (CapeList self, CapeListCursor* cursor)
 
 //-----------------------------------------------------------------------------
 
-void cape_list_insert_slice_flpos (CapeList self, CapeListCursor* cursor, CapeListNode fpos, CapeListNode lpos)
+void cape_list_slice_insert (CapeList self, CapeListCursor* cursor, CapeList* p_slice)
 {
-  CapeListNode node = cursor->node;
-  
-  if (cursor->direction == CAPE_DIRECTION_PREV)
-  {
-    // relink fpos
-    cape_list_link_prev (self, fpos, node ? node->prev : self->lpos); // maybe self->lpos is reset
-    
-    // relink lpos
-    cape_list_link_prev (self, node, lpos);   // lpos is always set
-  }
-  else
-  {
-    // relink lpos
-    cape_list_link_next (self, lpos, node ? node->next : self->fpos); // maybe self->fpos is reset
-    
-    // relink fpos
-    cape_list_link_next (self, node, fpos);   // fpos is always set
-  }
-}
+    CapeList slice = *p_slice;
 
-//-----------------------------------------------------------------------------
+    if (!self || !cursor || !slice)
+    {
+        return;
+    }
 
-void cape_list_slice_insert (CapeList self, CapeListCursor* cursor, CapeList* pslice)
-{
-  CapeList slice = *pslice;
-  if (slice)
-  {
     CapeListNode fpos = slice->fpos;
     CapeListNode lpos = slice->lpos;
-    
+
     if (fpos && lpos)
     {
-      cape_list_insert_slice_flpos (self, cursor, fpos, lpos);
+        if (cursor->direction == CAPE_DIRECTION_PREV)
+        {
+            // Insert before the current cursor position.
+
+            CapeListNode next = cursor->node;
+            CapeListNode prev = next ? next->prev : NULL;
+
+            if (prev)
+            {
+                prev->next = fpos;
+            }
+            else
+            {
+                self->fpos = fpos;
+            }
+
+            fpos->prev = prev;
+            lpos->next = next;
+
+            if (next)
+            {
+                next->prev = lpos;
+            }
+            else
+            {
+                self->lpos = lpos;
+            }
+        }
+        else
+        {
+            // Insert after the current cursor position.
+
+            CapeListNode prev = cursor->node;
+            CapeListNode next = prev ? prev->next : NULL;
+
+            if (prev)
+            {
+                prev->next = fpos;
+            }
+            else
+            {
+                self->fpos = fpos;
+            }
+
+            fpos->prev = prev;
+            lpos->next = next;
+
+            if (next)
+            {
+                next->prev = lpos;
+            }
+            else
+            {
+                self->lpos = lpos;
+            }
+        }
+
+        self->size += slice->size;
     }
-    
-    self->size += slice->size;
-    
-    // clean
+
+    // Detach the nodes before deleting the temporary list.
+
     slice->fpos = NULL;
     slice->lpos = NULL;
-    
-    cape_list_del (pslice);
-  }
+    slice->size = 0;
+
+    cape_list_del (p_slice);
 }
 
 //-----------------------------------------------------------------------------

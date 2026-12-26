@@ -39,6 +39,8 @@ __CAPE_LIBEX   void*             cape_list_position         (CapeList, int posit
 
 __CAPE_LIBEX   CapeListNode      cape_list_push_max         (CapeList, void* data, number_t max_size);
 
+__CAPE_LIBEX   CapeListNode      cape_list_find_first       (CapeList, void* data);
+
 //-----------------------------------------------------------------------------
 
 __CAPE_LIBEX   void              cape_list_node_replace     (CapeList, CapeListNode, void* data);
@@ -61,7 +63,11 @@ __CAPE_LIBEX   void              cape_list_node_swap        (CapeListNode, CapeL
 
 typedef int (__STDCALL *fct_cape_list_onCompare) (void* ptr1, void* ptr2);
 
+                                 /* sorts the list by the given callback */
 __CAPE_LIBEX   void              cape_list_sort             (CapeList, fct_cape_list_onCompare);
+
+                                 /* inserts new data using a sorting compare function */
+__CAPE_LIBEX   CapeListNode      cape_list_insert           (CapeList, void* data, fct_cape_list_onCompare);
 
                                  /* removes items with the same content, on_compare: true = equal, false = not equal */
 __CAPE_LIBEX   void              cape_list_distinct         (CapeList, fct_cape_list_onCompare);
