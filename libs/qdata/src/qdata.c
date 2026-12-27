@@ -405,14 +405,20 @@ int qdata_load_m__mv (QData self, CapeStream* p_designation, CapeErr err)
 int qdata_rm (QData self, const CapeString vsec, const CapeString designation_encrypted, CapeErr err)
 {
     int res;
-    
+
     // local objects
     CapeString file = NULL;
-    
+
+    // Nothing to remove if no previous designation exists.
+    if (NULL == designation_encrypted)
+    {
+        return CAPE_ERR_NONE;
+    }
+
     res = qdata_set__load_enc (self, vsec, designation_encrypted, err);
     if (res)
     {
-        // ignore error
+        // Ignore error.
         cape_err_clr (err);
 
         res = CAPE_ERR_NONE;
@@ -424,32 +430,32 @@ int qdata_rm (QData self, const CapeString vsec, const CapeString designation_en
         res = CAPE_ERR_NONE;
         goto cleanup_and_exit;
     }
-    
-    // construct the filepath to the real file
+
+    // Construct the filepath to the real file.
     res = qdata__construct_filepath (self, &file, err);
     if (res)
     {
-        // ignore error
+        // Ignore error.
         cape_err_clr (err);
 
         res = CAPE_ERR_NONE;
         goto cleanup_and_exit;
     }
 
-    // try to remove the file
+    // Try to remove the file.
     res = cape_fs_file_rm (file, err);
     if (res)
     {
-        // ignore error
+        // Ignore error.
         cape_err_clr (err);
     }
-    
+
     cape_log_fmt (CAPE_LL_TRACE, "QDATA", "rm", "file removed: %s", file);
-    
+
     res = CAPE_ERR_NONE;
-    
+
 cleanup_and_exit:
-    
+
     cape_str_del (&file);
     return res;
 }
