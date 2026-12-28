@@ -711,6 +711,34 @@ namespace cape
 
     //-----------------------------------------------------------------------------
 
+    template <typename T> void add (T const &val)
+    {
+        if (m_obj == NULL)
+        {
+            std::string error_message = "UDC object has no content: {add}";
+
+            throw cape::Exception (CAPE_ERR_NO_OBJECT, error_message.c_str());
+        }
+
+        UdcTransType<T>::add_cp (m_obj, NULL, val);
+    }
+
+    //-----------------------------------------------------------------------------
+
+    template <typename T> void add (T& val)
+    {
+        if (m_obj == NULL)
+        {
+            std::string error_message = "UDC object has no content: {add}";
+
+            throw cape::Exception (CAPE_ERR_NO_OBJECT, error_message.c_str());
+        }
+
+        UdcTransType<T>::add_cp (m_obj, NULL, val);
+    }
+
+    //-----------------------------------------------------------------------------
+
     template <typename T> void add (T&& val)
     {
       if (m_obj == NULL)

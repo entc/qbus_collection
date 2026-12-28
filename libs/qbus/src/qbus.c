@@ -255,7 +255,7 @@ int qbus_init__intern (QBus self, CapeErr err)
     goto exit_and_cleanup;
   }
 
-  cape_log_msg (CAPE_LL_DEBUG, "QBUS", "instance", "---- user initialization --------------------------------------------------");
+  cape_log_line (CAPE_LL_DEBUG, "QBUS", "instance", "user initialization");
 
   if (self->on_init)
   {
@@ -266,7 +266,7 @@ int qbus_init__intern (QBus self, CapeErr err)
     }
   }
 
-  cape_log_msg (CAPE_LL_DEBUG, "QBUS", "instance", "---- submodules -----------------------------------------------------------");
+  cape_log_line (CAPE_LL_DEBUG, "QBUS", "instance", "submodules");
 
   res = qbus_init__submodules (self, err);
 
@@ -325,7 +325,7 @@ int qbus_wait (QBus self, CapeErr err)
 
 int qbus_loop__intern (QBus self, CapeErr err)
 {
-    cape_log_msg (CAPE_LL_DEBUG, "QBUS", "instance", "---- main loop ------------------------------------------------------------");
+    cape_log_line (CAPE_LL_DEBUG, "QBUS", "instance", "main loop");
 
 #if defined __WINDOWS_OS
 
