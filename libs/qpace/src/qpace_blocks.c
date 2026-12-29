@@ -699,6 +699,11 @@ static void qpace_blocks_context_add (QPaceBlocksContext self, const CapeString 
             CapeString key_copy = cape_str_cp (data_key);
             QPaceBlocksElement element = qpace_blocks_element_new (block, key_copy);
 
+            if (self->on_element_event)
+            {
+                self->on_element_event (element->block, NULL, self->context_user_ptr, QPACE_EVENT_ADD, element->data_key);
+            }
+
             // The map owns the key and the element.
             cape_map_insert (self->elements, (void*)key_copy, (void*)element);
 
@@ -726,6 +731,13 @@ static void qpace_blocks_context_rm (QPaceBlocksContext self, const CapeString d
     }
     else
     {
+        QPaceBlocksElement element = cape_map_node_value (n);
+
+        if (self->on_element_event)
+        {
+            self->on_element_event (element->block, NULL, self->context_user_ptr, QPACE_EVENT_REMOVE, element->data_key);
+        }
+
         cape_map_erase (self->elements, n);
 
         qpace_blocks_context__rebalance (self);

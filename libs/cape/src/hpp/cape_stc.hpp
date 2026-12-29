@@ -781,6 +781,20 @@ namespace cape
 
     //-----------------------------------------------------------------------------
 
+    void rm (const char* name)
+    {
+        if (m_obj == NULL)
+        {
+            std::string error_message = "UDC object has no content: {rm} name = " + std::string(name);
+
+            throw cape::Exception (CAPE_ERR_NO_OBJECT, error_message.c_str());
+        }
+
+        cape_udc_rm (m_obj, name);
+    }
+
+    //-----------------------------------------------------------------------------
+
     template <typename T> const T& operator =(T const &val)
     {
       if (m_obj == NULL)

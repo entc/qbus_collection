@@ -4,6 +4,7 @@
 // STL includes
 #include <stdexcept>
 #include <memory>
+#include <functional>
 
 // cape includes
 #include <hpp/cape_stc.hpp>
@@ -514,6 +515,119 @@ namespace qbus
     delete ctx;
     return res;
   }
+
+  //-----------------------------------------------------------------------------
+
+    typedef std::function<void(qbus::Message&)> OnQbusRemoteCall;
+
+    //-----------------------------------------------------------------------------
+
+    static int __STDCALL remote_call__on_message (QBus qbus, void* ptr, QBusM qin, QBusM qout, CapeErr err)
+    {
+        int res;
+        std::unique_ptr<OnQbusRemoteCall> fct(static_cast<OnQbusRemoteCall*>(ptr));
+
+        try
+        {
+            qbus::Message msg (qbus, qin, qout);
+
+            // callback
+            if (fct && *fct)
+            {
+                (*fct)(msg);
+            }
+
+            res = msg.ret();
+        }
+        catch (cape::Exception& e)
+        {
+            cape_log_fmt (CAPE_LL_ERROR, "QBUS", "on message", "catched error: %s", e.what());
+
+            res = cape_err_set (err, e.code(), e.what());
+        }
+        catch (std::runtime_error& e)
+        {
+            cape_log_fmt (CAPE_LL_ERROR, "QBUS", "on message", "catched error: %s", e.what());
+
+            res = cape_err_set (err, CAPE_ERR_RUNTIME, e.what());
+        }
+        catch (...)
+        {
+            cape_log_fmt (CAPE_LL_ERROR, "QBUS", "on message", "catched error: [unknown exception]");
+
+            res = cape_err_set (err, CAPE_ERR_RUNTIME, "[unknown exception]");
+        }
+
+        return res;
+    }
+
+    //-----------------------------------------------------------------------------
+
+    class RemoteCall
+    {
+
+    public:
+
+        RemoteCall () : m_msg (qbus_message_new (NULL, NULL))
+        {
+        }
+
+        ~RemoteCall ()
+        {
+            qbus_message_del (&m_msg);
+        }
+
+        void set_rinfo (cape::Udc& rinfo)
+        {
+            if (rinfo.valid() && rinfo.type() == CAPE_UDC_NODE)
+            {
+                m_msg->rinfo = rinfo.clone_or_release();
+            }
+        }
+
+        void set_cdata (cape::Udc& cdata)
+        {
+            if (cdata.valid() && cdata.type() == CAPE_UDC_NODE)
+            {
+                m_msg->cdata = cdata.clone_or_release ();
+            }
+        }
+
+        void set_pdata (cape::Udc& pdata)
+        {
+            if (pdata.valid() && pdata.type() == CAPE_UDC_NODE)
+            {
+                m_msg->pdata = pdata.clone_or_release ();
+            }
+        }
+
+        void set_clist (cape::Udc& clist)
+        {
+            if (clist.valid() && clist.type() == CAPE_UDC_LIST)
+            {
+                m_msg->clist = clist.clone_or_release ();
+            }
+        }
+
+        void send (QBus qbus, const CapeString module, const CapeString method, OnQbusRemoteCall&& fct)
+        {
+            cape::ErrHolder errh;
+
+            // this will move the function object to the heap
+            auto* callback = new OnQbusRemoteCall(std::move(fct));
+
+            int res = qbus_send (qbus, module, method, m_msg, (void*)callback, remote_call__on_message, errh.err);
+            if (res)
+            {
+                throw cape::Exception (cape_err_code (errh.err), errh.text());
+            }
+        }
+
+    private:
+
+        QBusM m_msg;
+
+    };
 
   //-----------------------------------------------------------------------------
 
