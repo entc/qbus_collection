@@ -88,11 +88,7 @@ static struct QPaceBlocksTestBlock_s* qpace_blocks_test__find_block (
 
 //-----------------------------------------------------------------------------
 
-static void* __STDCALL qpace_blocks_test__on_context_event (
-    void* user_ptr,
-    QPACE_EVENT type,
-    void* data
-)
+static void* __STDCALL qpace_blocks_test__on_context_event (QPaceBlocksContext context, void* user_ptr, QPACE_EVENT type, void* data)
 {
     struct QPaceBlocksIntegration_s* self = user_ptr;
 

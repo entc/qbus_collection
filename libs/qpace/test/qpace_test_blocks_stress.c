@@ -47,11 +47,7 @@ static CapeStopTimer g_phase_timer = NULL;
 
 //-----------------------------------------------------------------------------
 
-static void* __STDCALL qpace_blocks_stress__on_context_event (
-    void* user_ptr,
-    QPACE_EVENT type,
-    void* data
-)
+static void* __STDCALL qpace_blocks_stress__on_context_event (QPaceBlocksContext context, void* user_ptr, QPACE_EVENT type, void* data)
 {
     QPaceBlocksStressState* state = (QPaceBlocksStressState*)user_ptr;
 

@@ -26,11 +26,7 @@ static QPaceBlocksTestState g_state;
 
 //-----------------------------------------------------------------------------
 
-static void* __STDCALL qpace_blocks_test__on_context_event (
-    void* user_ptr,
-    QPACE_EVENT type,
-    void* data
-)
+static void* __STDCALL qpace_blocks_test__on_context_event (QPaceBlocksContext context, void* user_ptr, QPACE_EVENT type, void* data)
 {
     QPaceBlocksTestState* state = user_ptr;
 
